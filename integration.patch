@@ -1,0 +1,613 @@
+diff --git a/apps/web/src/components/ChatView.browser.test.tsx b/apps/web/src/components/ChatView.browser.test.tsx
+index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e134cdbc73 100644
+--- a/apps/web/src/components/ChatView.browser.test.tsx
++++ b/apps/web/src/components/ChatView.browser.test.tsx
+@@ -3,6 +3,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
+ import { ORCHESTRATION_V2_WS_METHODS, ThreadId, WS_METHODS } from "@t3tools/contracts";
+ import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+ import type * as Context from "effect/Context";
++import * as DateTime from "effect/DateTime";
+ import * as Schema from "effect/Schema";
+ import * as Effect from "effect/Effect";
+ import * as Stream from "effect/Stream";
+@@ -21,6 +22,7 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
+ import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
+ import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
+ import {
++  CODEX_PROVIDER,
+   ENVIRONMENT_ID,
+   PROJECT_ID,
+   answerRpc,
+@@ -93,6 +95,130 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
+   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+ });
+ 
++it("separates Codex accounts and opens the selected child from the workspace sidebar", async () => {
++  await page.viewport(1360, 900);
++  const parent = threadWithHistory("workspace", 1);
++  const side = { ...threadWithHistory("side", 1), sideChatOf: parent.id };
++  const later = DateTime.makeUnsafe("2026-03-18T08:00:00.000Z");
++  const recentSide = {
++    ...threadWithHistory("recent-side", 1),
++    sideChatOf: parent.id,
++    activityAt: later,
++  };
++  const review = threadWithHistory("review", 1);
++  const agent = {
++    ...review,
++    providerSubagentOf: parent.id,
++    runs: review.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
++  };
++  const recentAgent = {
++    ...threadWithHistory("recent-agent", 1),
++    providerSubagentOf: parent.id,
++    activityAt: later,
++  };
++  const nested = { ...threadWithHistory("nested", 1), providerSubagentOf: recentAgent.id };
++  const account = (instanceId: string, email: string, usedPercent: number) => ({
++    ...CODEX_PROVIDER,
++    instanceId,
++    auth: {
++      ...CODEX_PROVIDER.auth,
++      email,
++      label: instanceId === "work" ? "ChatGPT Pro 200 Subscription" : "ChatGPT Plus Subscription",
++    },
++    usageLimits: {
++      checkedAt: CODEX_PROVIDER.checkedAt,
++      windows: [
++        { kind: "session", id: "session", label: "5h", usedPercent },
++        ...(instanceId === "work"
++          ? []
++          : [{ kind: "weekly", id: "weekly", label: "Week", usedPercent: 100 }]),
++      ],
++    },
++  });
++  using _environment = installFakeEnvironment(
++    [parent, side, agent, recentSide, recentAgent, nested],
++    {
++      providers: [
++        account("codex", "first@example.invalid", 27),
++        account("work", "second@example.invalid", 66),
++        account("mirror", "first@example.invalid", 27),
++      ],
++    },
++  );
++  __setClientSettingsForTests({
++    ...DEFAULT_CLIENT_SETTINGS,
++    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
++  });
++  const router = getRouter(
++    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
++  );
++  await router.load();
++  await using _app = await render(<AppRoot router={router} />, { router: false });
++  await expect.element(page.getByText("Answer 0 for workspace.")).toBeVisible();
++  const limits = document.querySelector("[data-workspace-limits]")!;
++  const bar = document.querySelector("[data-workspace-usage-bar]")!;
++  expect(bar.textContent).toContain("0%");
++  expect(bar.textContent).toContain("34%");
++  expect(limits.querySelectorAll("[data-account-index]")).toHaveLength(2);
++  expect(limits.textContent).toContain("73%");
++  expect(limits.textContent).toContain("34%");
++  expect(limits.textContent).not.toContain("@example.invalid");
++  const tasks = page.elementLocator(document.querySelector<HTMLElement>("[data-workspace-tasks]")!);
++  await tasks.getByRole("button", { name: "Agents 3" }).click();
++  const menu = () => document.querySelector("[data-task-menu]");
++  const titles = (kind: string) =>
++    Array.from(
++      document.querySelectorAll(`[data-task-menu="${kind}"] button`),
++      (button) => button.querySelector("span")?.textContent,
++    );
++  await expect.poll(() => menu()?.textContent).toContain(agent.title);
++  expect(titles("agent")).toEqual([recentAgent.title, nested.title, agent.title]);
++  expect(menu()?.textContent).not.toContain(side.title);
++  await userEvent.keyboard("{Escape}");
++  await tasks.getByRole("button", { name: "Chats 2" }).click();
++  await expect.poll(() => document.querySelector('[data-task-menu="chat"]')).toBeTruthy();
++  expect(titles("chat")).toEqual([recentSide.title, side.title]);
++  await page
++    .elementLocator(document.querySelector<HTMLElement>('[data-task-menu="chat"]')!)
++    .getByText(side.title, { exact: true })
++    .click();
++  await expect.poll(() => document.querySelector('[data-side-chat-pane="side"]')).toBeTruthy();
++  await act(async () => {
++    await router.navigate({ to: "/settings/appearance" });
++  });
++  const master = page.getByRole("switch", { name: "Enable workspace enhancements" });
++  // The unstyled test harness gives an empty switch no hit area. Use its keyboard interaction.
++  await expect.element(master).toBeInTheDocument();
++  const average = page.getByRole("switch", { name: "Show average limits by provider" });
++  await expect.element(average).not.toBeChecked();
++  (average.element() as HTMLElement).focus();
++  await userEvent.keyboard(" ");
++  const group = limits.querySelector<HTMLDetailsElement>('[data-workspace-average="codex"]')!;
++  const summary = group.querySelector("summary")!;
++  // Each distinct login has one vote, even when plans differ and a weekly cap is spent.
++  expect(summary.textContent).toContain("53.5%");
++  const weekly = summary.lastElementChild!;
++  expect(weekly.textContent).toContain("Week");
++  expect(weekly.textContent).toContain("1/2");
++  expect(weekly.lastElementChild?.textContent).toBe("0%");
++  expect(bar.textContent).toContain("0%");
++  expect(bar.textContent).not.toContain("34%");
++  expect(group.open).toBe(false);
++  summary.click();
++  expect(group.open).toBe(true);
++  expect(group.querySelectorAll("[data-account-index]")).toHaveLength(2);
++  (average.element() as HTMLElement).focus();
++  await userEvent.keyboard(" ");
++  expect(limits.querySelector("details")).toBeNull();
++  (master.element() as HTMLElement).focus();
++  await userEvent.keyboard(" ");
++  expect(document.querySelector("[data-workspace-limits]")).toBeNull();
++  expect(document.querySelector("[data-workspace-usage-bar]")).toBeNull();
++  expect(document.querySelector("[data-workspace-tasks]")).toBeNull();
++  await userEvent.keyboard(" ");
++  expect(document.querySelector("[data-workspace-tasks]")).toBeTruthy();
++});
++
+ // Null runs the real compression; a test sets it to hold an image in preparation.
+ const compression = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
+ vi.mock(import("~/lib/imageCompression"), async (original) => {
+diff --git a/apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx b/apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx
+index 9b1d19e5d5b2175ca0e53e62770e7fd22e543c02..ace3a40d62c4abf7fd8c7046978294b85d2e071c 100644
+--- a/apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx
++++ b/apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx
+@@ -96,6 +96,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
+     router: false,
+   });
+   await expect.element(page.getByText(`Answer 2 for ${thread.id}.`)).toBeVisible();
++  await expect.element(page.getByRole("button", { name: /Context used 25%/ })).toBeVisible();
+   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
+   await expect.element(compactAndSend).toBeVisible();
+ 
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..17688528225c6df73cd4d2bb600be1c5aada49dc 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -4385,6 +4385,7 @@ export default function ChatView(props: ChatViewProps) {
+                                     ? EMPTY_COMPOSER_BANNER_ITEMS
+                                     : composerBannerItems
+                                 }
++                                contextUsage={activeContextWindow}
+                                 resumeCompactionTokens={resumeCompactionTokens}
+                                 keepFullHistory={keepFullHistory}
+                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 2ed4e087211d91566967532d9c0a6144a43e8256..83070032727c2081157b73acfff689f1492adc87 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -1,3 +1,5 @@
++import { AccountLimits } from "~/custom-ui/AccountLimits";
++import { TreeOptions, useWorkspacePreferences } from "~/custom-ui/preferences";
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+ import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+ import { m } from "../i18n/messages";
+@@ -966,7 +968,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
+   return ref === null ? null : scopedThreadKey(ref);
+ }
+ 
+-export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
++export default function Sidebar(props: { routeReveal: SidebarRouteReveal }) {
++  const [prefs] = useWorkspacePreferences();
++  return (
++    <TreeOptions value={prefs}>
++      <WorkspaceSidebar {...props} />
++    </TreeOptions>
++  );
++}
++
++function WorkspaceSidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+   const gt = useGT();
+   const messages = useMessages();
+   const {
+@@ -4168,7 +4179,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           ) : null}
+         </SidebarGroup>
+       </SidebarContent>
+-      <SidebarChromeFooter />
++      <AccountLimits current={routeThreadRef}>
++        {(usageBar) => <SidebarChromeFooter usageBar={usageBar} />}
++      </AccountLimits>
+     </SidebarFolderDrop>
+   );
+ }
+diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
+index 40a4e2526ca7a5c960740de87aef43942b55dff5..b7058d84a0c349945a832411487c2074ea70a456 100644
+--- a/apps/web/src/components/chat/ChatComposer.tsx
++++ b/apps/web/src/components/chat/ChatComposer.tsx
+@@ -1,3 +1,5 @@
++import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
++import { ContextRing } from "~/custom-ui/ContextRing";
+ import { copySnapshot } from "./copySnapshot";
+ import { VoiceInputSetup } from "./VoiceInputSetup";
+ import { useComposerTypingGuard } from "./useComposerTypingGuard";
+@@ -455,6 +457,7 @@ export interface ChatComposerHandle {
+ }
+ 
+ export interface ChatComposerProps {
++  contextUsage?: ContextWindowSnapshot | null;
+   composerDraftTarget: ScopedThreadRef | DraftId;
+   environmentId: EnvironmentId;
+   canOperateThread: boolean;
+@@ -4918,6 +4921,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                   >
+                     {composerControls}
+                   </div>
++                  <ContextRing usage={props.contextUsage ?? null} />
+                   <ComposerFooterPrimaryActions
+                     // Stop state belongs to one thread; the composer stays mounted across threads.
+                     key={`${environmentId}:${activeThreadId ?? "new"}`}
+diff --git a/apps/web/src/components/chat/ThreadDetailsUsage.tsx b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
+index 661987ce51d3c934470eb1a1f125f32cde49bd1f..02f2820e9ee6025214c1a81efc33565c064ba9e5 100644
+--- a/apps/web/src/components/chat/ThreadDetailsUsage.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
+@@ -181,8 +181,8 @@ function UsageAccessRow({
+   );
+ }
+ 
+-/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
+-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
++/** Shared by the composer ring and the context row in thread details. */
++export function ContextUsageTooltip({ usage }: { readonly usage: ContextWindowSnapshot }) {
+   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
+   const used =
+     maxTokens !== null && usage.usedPercentage !== null
+@@ -190,12 +190,55 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
+       : null;
+   const threshold = usage.autoCompactThreshold ?? null;
+   const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
++  const gt = useGT();
++  const m = useMessages();
++  const locale = useFormattingLocale();
++  const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
++  return (
++    <>
++      <span className="text-foreground">
++        {used !== null
++          ? gt`Context: ${{ used }}% used`
++          : gt`Context: ${{ usedTokens }} tokens used`}
++      </span>
++      {maxTokens !== null ? (
++        <span className="text-muted-foreground">
++          {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
++        </span>
++      ) : null}
++      {inputTokens !== null ? (
++        <span className="text-muted-foreground">
++          {cachedInputTokens !== null && cachedInputTokens > 0
++            ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
++            : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
++        </span>
++      ) : null}
++      {outputTokens !== null ? (
++        <span className="text-muted-foreground">
++          {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
++        </span>
++      ) : null}
++      {threshold !== null && threshold > 0 ? (
++        <span className="text-muted-foreground">
++          {formatContextWindowCompactionMessage(threshold, m, locale)}
++        </span>
++      ) : null}
++    </>
++  );
++}
++
++export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
++  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
++  const used =
++    maxTokens !== null && usage.usedPercentage !== null
++      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
++      : null;
++  const threshold = usage.autoCompactThreshold ?? null;
+   const tick =
+     maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
+       ? (threshold / maxTokens) * 100
+       : null;
+   const gt = useGT();
+-  const m = useMessages();
+   const locale = useFormattingLocale();
+   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
+   return (
+@@ -218,37 +261,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
+               : usedTokens
+           }
+           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
+-          tooltip={
+-            <>
+-              <span className="text-foreground">
+-                {used !== null
+-                  ? gt`Context: ${{ used }}% used`
+-                  : gt`Context: ${{ usedTokens }} tokens used`}
+-              </span>
+-              {maxTokens !== null ? (
+-                <span className="text-muted-foreground">
+-                  {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
+-                </span>
+-              ) : null}
+-              {inputTokens !== null ? (
+-                <span className="text-muted-foreground">
+-                  {cachedInputTokens !== null && cachedInputTokens > 0
+-                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
+-                    : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
+-                </span>
+-              ) : null}
+-              {outputTokens !== null ? (
+-                <span className="text-muted-foreground">
+-                  {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
+-                </span>
+-              ) : null}
+-              {threshold !== null && threshold > 0 ? (
+-                <span className="text-muted-foreground">
+-                  {formatContextWindowCompactionMessage(threshold, m, locale)}
+-                </span>
+-              ) : null}
+-            </>
+-          }
++          tooltip={<ContextUsageTooltip usage={usage} />}
+         />
+       </div>
+     </ThreadDetailsSection>
+diff --git a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+index d7d39f7065de80e5214585c2cb9535f5a2c05cb5..a5f92de8945f1b5d8f568aa37721f8e75ff5cae9 100644
+--- a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
++++ b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+@@ -1,3 +1,4 @@
++import { WorkspaceSettings } from "~/custom-ui/WorkspaceSettings";
+ import type { CSSProperties } from "react";
+ import { useState } from "react";
+ import { msg, useGT, useMessages, type Msg } from "gt-react";
+@@ -175,6 +176,8 @@ export function AppearanceSettingsPanel() {
+         </div>
+       </SettingsSection>
+ 
++      <WorkspaceSettings />
++
+       <SettingsSection id="appearance-interface" title={gt`Interface`}>
+         <SettingsRow
+           {...searchableSetting("setting-appearance-contrast")}
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index 41d7914bb71c2eb5b732a67e90bd247220f624b7..b1c6694059f1d5bc86af6ff1c80d2ec214db2b08 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -226,7 +226,11 @@ function SidebarUtilityItem({
+   );
+ }
+ 
+-const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
++const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
++  usageBar,
++}: {
++  usageBar?: ReactNode;
++}) {
+   const navigate = useNavigate();
+   const navigateToMainApp = useNavigateToMainApp();
+   const gt = useGT();
+@@ -311,13 +315,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+           ) : null}
+         </>
+       )}
++      {usageBar && <SidebarMenuItem className="min-w-0 flex-1">{usageBar}</SidebarMenuItem>}
+       <SidebarThreadUndoNotice />
+       <SidebarUpdatePill />
+     </SidebarMenu>
+   );
+ });
+ 
+-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
++export const SidebarChromeFooter = memo(function SidebarChromeFooter({
++  usageBar,
++}: {
++  usageBar?: ReactNode;
++}) {
+   return (
+     <SidebarFooter>
+       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
+@@ -326,7 +335,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+         <SidebarProviderUpdatePill />
+         <SidebarUpdateArchitectureWarning />
+       </div>
+-      <SidebarUtilityMenu />
++      <SidebarUtilityMenu usageBar={usageBar} />
+     </SidebarFooter>
+   );
+ });
+diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+index 7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477..cd65a654781e38232b12c3ce576cf0a54744579b 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+@@ -1,3 +1,4 @@
++import { TaskTree, type TaskMenuState } from "~/custom-ui/TaskTree";
+ import { formatModelSlugName } from "@t3tools/shared/model";
+ import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
+ import { useAtomMount, useAtomValue } from "@effect/atom-react";
+@@ -1485,6 +1486,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+   );
+   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
+   const runningSubagents = thread.runningSubagentCount ?? 0;
++  const [taskMenu, setTaskMenu] = useState<TaskMenuState>(null);
++  const tasks = props.preview ? null : (
++    <TaskTree
++      menu={taskMenu}
++      setMenu={setTaskMenu}
++      parent={threadRef}
++      current={props.isRouteThread}
++      running={runningSubagents}
++      navigate={onThreadActivate}
++    />
++  );
+   const subagentsLabel = gt`${plural(
+     { count: runningSubagents },
+     {
+@@ -1732,6 +1744,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
+   // The pin sits after a leading project icon, where it sat before the line could be arranged.
+   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
++  const bottomTokens = tokensFor("bottom");
++  const spacer = bottomTokens.findIndex((token) => token.id === "spacer" || token.id === "agents");
++  const splitAt = spacer < 0 ? bottomTokens.length : spacer;
+   const metaLine = bottomFolds ? null : (
+     <div
+       className={cn(
+@@ -1744,7 +1759,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
+       )}
+     >
+-      {renderLine("bottom", tokensFor("bottom"))}
++      {renderLine("bottom", bottomTokens.slice(0, splitAt))}
++      {tasks}
++      {renderLine("bottom", bottomTokens.slice(splitAt))}
+     </div>
+   );
+   const titleLineItems = renderLine("middle", tokensFor("middle"));
+@@ -1816,7 +1833,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+         ) : null}
+         <ThreadHoverCardTrigger
+           card={detailsTooltip}
+-          disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
++          disabled={
++            taskMenu !== null ||
++            isRenaming ||
++            snoozeMenuOpen ||
++            sortable?.isDragging ||
++            props.preview
++          }
+           render={
+             <div
+               ref={rowRef}
+@@ -1883,6 +1906,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+             ) : multiline ? (
+               titleLineItems
+             ) : null}
++            {!multiline || bottomFolds ? tasks : null}
+             {pinIndicator}
+             {hostPressureIcon}
+             {multiline || !shows("terminals") ? null : terminalStatusIcon}
+@@ -2085,7 +2109,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     >
+       <ThreadHoverCardTrigger
+         card={detailsTooltip}
+-        disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
++        disabled={
++          taskMenu !== null || isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview
++        }
+         render={
+           <div
+             ref={rowRef}
+@@ -2138,6 +2164,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+               {pinIndicator}
+               {hostPressureIcon}
+               {renderLine("top", topTokens.slice(leadingTopTokens))}
++              {bottomFolds && middleFolds ? tasks : null}
+             </div>
+             {sortable?.isDragging ? (
+               dragDestination
+@@ -2251,6 +2278,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+               )}
+             >
+               {titleLineItems}
++              {bottomFolds ? tasks : null}
+             </div>
+           )}
+           {metaLine}
+diff --git a/apps/web/test/fakeEnvironment.ts b/apps/web/test/fakeEnvironment.ts
+index 9f3d33b78a0b0f52600ab255aa3495aa63fbf7eb..83f2ecb7b1b61e4f7feeb75f95c3eddf5fb9de2b 100644
+--- a/apps/web/test/fakeEnvironment.ts
++++ b/apps/web/test/fakeEnvironment.ts
+@@ -231,6 +231,8 @@ function run(
+ }
+ 
+ export interface FakeThread {
++  /** Timestamp of the latest activity reported in the thread list. */
++  readonly activityAt?: DateTime.Utc;
+   /** Makes this a side chat of that thread. */
+   readonly sideChatOf?: ThreadId;
+   /** Makes this a subagent the provider started under that thread, which takes no messages. */
+@@ -314,17 +316,17 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
+     createdBy: thread.providerSubagentOf ? "agent" : "user",
+     creationSource: thread.providerSubagentOf ? "provider" : "web",
+     latestRunId: latest?.id ?? null,
+-    activeRunId: null,
++    activeRunId: latest?.status === "running" ? latest.id : null,
+     // Idle reads as waiting on the user, which shows a per-second duration in the sidebar.
+-    status: latest ? "completed" : "idle",
++    status: latest?.status === "running" ? "running" : latest ? "completed" : "idle",
+     pendingRuntimeRequest: null,
+     latestVisibleMessage: null,
+-    latestUserMessageAt: AT,
++    latestUserMessageAt: thread.activityAt ?? AT,
+     hasActionableProposedPlan: false,
+     itemCount: thread.items.length,
+     visibleItemCount: thread.items.length,
+     createdAt: AT,
+-    updatedAt: AT,
++    updatedAt: thread.activityAt ?? AT,
+     archivedAt: null,
+     settledOverride: thread.olderSettled ? "settled" : null,
+     settledAt: thread.olderSettled ? AT : null,
+diff --git a/packages/client-runtime/src/state/threadSubagents.ts b/packages/client-runtime/src/state/threadSubagents.ts
+index a1f228c7a8ac3f5c9d8fa58da18cdc9a701568a3..b26275b91c95bb448b188bbb03bbd3d5566b2f44 100644
+--- a/packages/client-runtime/src/state/threadSubagents.ts
++++ b/packages/client-runtime/src/state/threadSubagents.ts
+@@ -443,6 +443,10 @@ function compareOverviewNodes(left: OverviewTreeNode, right: OverviewTreeNode):
+   if (left.row.subtreeActive !== right.row.subtreeActive) {
+     return left.row.subtreeActive ? -1 : 1;
+   }
++  return compareRecentNodes(left, right);
++}
++
++function compareRecentNodes(left: OverviewTreeNode, right: OverviewTreeNode): number {
+   if (left.row.sortTimeMs !== right.row.sortTimeMs) {
+     return right.row.sortTimeMs - left.row.sortTimeMs;
+   }
+@@ -529,18 +533,21 @@ export function hasAnyThreadSubagents(input: {
+ }
+ 
+ /**
+- * Builds the all-turn subagent overview for a thread (active first, then previous turns),
++ * Builds the all-turn subagent overview for a thread (active first by default),
+  * deduplicating follow-ups, reconciling settled subagents with live child shells,
+  * and nesting sub-subagents (including workflow member descendants) from loaded family shells.
+  */
+ export function deriveThreadSubagentsOverview(input: {
+   readonly currentThreadId: ThreadId;
++  /** Order siblings before flattening so descendants stay with their parent. */
++  readonly order?: "active-first" | "recent-first";
+   readonly projection: Pick<Projection, "runs" | "subagents"> | null | undefined;
+   readonly shells: ReadonlyArray<OrchestrationV2ThreadShell>;
+   readonly reopenedRemoteTaskIds?: ReadonlySet<NodeId> | undefined;
+   readonly isThreadHidden?: ((threadId: ThreadId) => boolean) | undefined;
+   readonly resolve?: M;
+ }): ThreadSubagentsOverview {
++  const compare = input.order === "recent-first" ? compareRecentNodes : compareOverviewNodes;
+   const resolve = input.resolve ?? mFallback;
+   const isHidden = (threadId: ThreadId) => input.isThreadHidden?.(threadId) === true;
+   const { eligible, rolledBackOnlyChildThreadIds } = partitionProjectionSubagents(input.projection);
+@@ -675,7 +682,7 @@ export function deriveThreadSubagentsOverview(input: {
+           );
+         }
+       }
+-      childNodes.sort(compareOverviewNodes);
++      childNodes.sort(compare);
+     }
+ 
+     return {
+@@ -781,7 +788,7 @@ export function deriveThreadSubagentsOverview(input: {
+       }
+     }
+     if (memberChildNodes.length === 0) continue;
+-    memberChildNodes.sort(compareOverviewNodes);
++    memberChildNodes.sort(compare);
+     workflowMemberDescendants.set(memberThreadId, flattenOverviewNodes(memberChildNodes));
+   }
+ 
+@@ -816,7 +823,7 @@ export function deriveThreadSubagentsOverview(input: {
+     return memberActive ? { ...node, row: { ...node.row, subtreeActive: true } } : node;
+   });
+ 
+-  rootNodes.sort(compareOverviewNodes);
++  rootNodes.sort(compare);
+   const rows = flattenOverviewNodes(rootNodes);
+ 
+   const statuses: OrchestrationV2TurnItemStatus[] = [];
