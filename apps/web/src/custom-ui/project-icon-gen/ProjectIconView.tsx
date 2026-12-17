@@ -7,9 +7,8 @@ import { useSyncExternalStore, type ComponentType } from "react";
 import { cn } from "~/lib/utils";
 import { getConfig, subscribeConfig } from "./config";
 import {
-  getStoreVersion,
+  getStoreSnapshot,
   hasRepoFavicon,
-  isEnhancementsEnabled,
   lookupProjectIcon,
   lookupProjectStatus,
   registerRepoFaviconChecker,
@@ -38,16 +37,16 @@ export function AiProjectIcon<
     readonly fallbackProjects?: ReadonlyArray<ProjectLike> | undefined;
   },
 >({ Original, props }: { readonly Original: ComponentType<TProps>; readonly props: TProps }) {
-  useSyncExternalStore(subscribeStore, getStoreVersion, getStoreVersion);
+  const snapshot = useSyncExternalStore(subscribeStore, getStoreSnapshot, getStoreSnapshot);
   const config = useSyncExternalStore(subscribeConfig, getConfig, getConfig);
 
   const project = props.project;
-  if (!isEnhancementsEnabled() || !config.enabled || project.projectIcon) {
+  if (!snapshot.enhancementsEnabled || !config.enabled || project.projectIcon) {
     return <Original {...props} />;
   }
 
-  const record = lookupProjectIcon(project, props.fallbackProjects);
-  const status = lookupProjectStatus(project, props.fallbackProjects);
+  const record = lookupProjectIcon(project, props.fallbackProjects, snapshot);
+  const status = lookupProjectStatus(project, props.fallbackProjects, snapshot);
   const isGenerating = status?.state === "generating";
 
   if (record?.dataUrl) {

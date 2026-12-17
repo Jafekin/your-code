@@ -35,11 +35,15 @@ import { generateIconImage, type FetchLike } from "./imageProviders";
 import {
   INTERNAL_THREAD_TITLE_PREFIX,
   buildProjectIconKey,
+  getStoreSnapshot,
   isInternalIconGenThread,
   lookupProjectIcon,
+  lookupProjectStatus,
   markProjectCreated,
   registerInternalThreadId,
   resetStoreForTests,
+  saveProjectIcon,
+  setProjectStatus,
   unregisterInternalThreadId,
 } from "./store";
 
@@ -102,6 +106,28 @@ describe("project-icon-gen store", () => {
     expect(isInternalIconGenThread({ id: "t-3", title: "Loading" })).toBe(true);
     unregisterInternalThreadId("t-3");
     expect(isInternalIconGenThread({ id: "t-3", title: "Loading" })).toBe(false);
+  });
+
+  it("emits a new immutable store snapshot reference on status and icon updates", async () => {
+    const project = { environmentId: "local", workspaceRoot: "/work/snap", title: "Snap" };
+    const snap0 = getStoreSnapshot();
+    expect(lookupProjectIcon(project, [], snap0)).toBeNull();
+    expect(lookupProjectStatus(project, [], snap0)).toBeNull();
+
+    setProjectStatus(project, { state: "generating" });
+    const snap1 = getStoreSnapshot();
+    expect(snap1).not.toBe(snap0);
+    expect(lookupProjectStatus(project, [], snap1)?.state).toBe("generating");
+
+    await saveProjectIcon(project, {
+      dataUrl: `data:image/png;base64,${TINY_PNG_B64}`,
+      source: "manual",
+    });
+    const snap2 = getStoreSnapshot();
+    expect(snap2).not.toBe(snap1);
+    expect(lookupProjectStatus(project, [], snap2)).toBeNull();
+    expect(lookupProjectIcon(project, [], snap2)?.dataUrl).toContain(TINY_PNG_B64);
+    expect(snap2.allIcons).toHaveLength(1);
   });
 });
 

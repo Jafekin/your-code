@@ -44,14 +44,13 @@ import { getIconGenCopy } from "./i18n";
 import {
   clearAllProjectIcons,
   deleteProjectIcon,
-  getAllStoredIcons,
-  getStoreVersion,
+  getStoreSnapshot,
   subscribeStore,
   type StoredProjectIcon,
 } from "./store";
 
 export function ProjectIconGenSettingsSection() {
-  const storeVersion = useSyncExternalStore(subscribeStore, getStoreVersion, getStoreVersion);
+  const snapshot = useSyncExternalStore(subscribeStore, getStoreSnapshot, getStoreSnapshot);
   const config = useSyncExternalStore(subscribeConfig, getConfig, getConfig);
   const [enhancements] = useWorkspacePreferences();
   const projects = useProjects();
@@ -79,7 +78,7 @@ export function ProjectIconGenSettingsSection() {
   const masterEnabled = Boolean(enhancements.enabled);
   const controlsDisabled = !masterEnabled || !config.enabled;
   const isCodexMode = config.protocol === "codex-openai";
-  const codexStatus = getCodexStatus(config);
+  const codexStatus = getCodexStatus(config, null, snapshot.version);
   const usable = hasUsableConfig(config, { codexAvailable: codexStatus.available });
 
   const codexTargets = codexStatus.providers;
@@ -100,10 +99,10 @@ export function ProjectIconGenSettingsSection() {
     null;
 
   const missingProjects = useMemo(
-    () => getMissingIconProjects(projects, config),
-    [projects, config, storeVersion],
+    () => getMissingIconProjects(projects, config, snapshot),
+    [projects, config, snapshot],
   );
-  const storedIcons = getAllStoredIcons();
+  const storedIcons = snapshot.allIcons;
 
   const statusText =
     !masterEnabled || !config.enabled

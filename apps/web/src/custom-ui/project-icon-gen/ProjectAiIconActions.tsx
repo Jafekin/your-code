@@ -6,13 +6,12 @@ import { useLocale } from "gt-react";
 import { useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import { useWorkspacePreferences } from "../preferences";
-import { getConfig, subscribeConfig } from "./config";
 import { generateProjectIcon } from "./generator";
 import { getIconGenCopy } from "./i18n";
 import {
   collectProjectTargets,
   deleteProjectIcon,
-  getStoreVersion,
+  getStoreSnapshot,
   lookupProjectIcon,
   lookupProjectStatus,
   subscribeStore,
@@ -28,8 +27,7 @@ export function ProjectAiIconActions({
   readonly disabled?: boolean;
   readonly onClearBuiltInIcon?: () => Promise<void> | void;
 }) {
-  useSyncExternalStore(subscribeStore, getStoreVersion, getStoreVersion);
-  useSyncExternalStore(subscribeConfig, getConfig, getConfig);
+  const snapshot = useSyncExternalStore(subscribeStore, getStoreSnapshot, getStoreSnapshot);
   const [enhancements] = useWorkspacePreferences();
   const locale = useLocale();
 
@@ -38,8 +36,8 @@ export function ProjectAiIconActions({
   }
 
   const copy = getIconGenCopy(locale);
-  const record = lookupProjectIcon(projectGroup);
-  const status = lookupProjectStatus(projectGroup);
+  const record = lookupProjectIcon(projectGroup, [], snapshot);
+  const status = lookupProjectStatus(projectGroup, [], snapshot);
   const isGenerating = status?.state === "generating";
 
   const handleGenerate = async () => {

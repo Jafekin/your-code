@@ -25,6 +25,7 @@ import {
   markProjectsSeen,
   saveProjectIcon,
   setProjectStatus,
+  type IconStoreSnapshot,
   type ProjectLike,
 } from "./store";
 
@@ -425,13 +426,14 @@ export async function handleProjectsSnapshot(
 export function getMissingIconProjects(
   projects: ReadonlyArray<ProjectLike>,
   config: IconGenConfig = getConfig(),
+  snapshot?: IconStoreSnapshot,
 ): ProjectLike[] {
   if (!Array.isArray(projects)) return [];
   const uniqueByKey = new Map<string, ProjectLike>();
   for (const project of projects) {
     if (!isEligibleProject(project)) continue;
     if (project.projectIcon) continue;
-    if (lookupProjectIcon(project)) continue;
+    if (lookupProjectIcon(project, [], snapshot)) continue;
     if (!config.overwriteRepoFavicon && (project.faviconPath || hasRepoFavicon(project))) {
       continue;
     }

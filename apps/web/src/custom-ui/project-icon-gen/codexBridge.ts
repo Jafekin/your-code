@@ -168,6 +168,7 @@ async function resolveTargetProjectId(
 export function getCodexStatus(
   config: IconGenConfig = getConfig(),
   preferredEnvironmentId: string | null = null,
+  _revision = 0,
 ): CodexStatusSummary {
   const presentations = appAtomRegistry.get(
     environmentPresentations.presentationsWithProvidersAtom,

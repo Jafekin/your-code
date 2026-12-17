@@ -56,6 +56,14 @@ export interface ProjectIconStatus {
   readonly updatedAt: number;
 }
 
+export interface IconStoreSnapshot {
+  readonly version: number;
+  readonly enhancementsEnabled: boolean;
+  readonly icons: ReadonlyMap<string, StoredProjectIcon>;
+  readonly statuses: ReadonlyMap<string, ProjectIconStatus>;
+  readonly allIcons: readonly StoredProjectIcon[];
+}
+
 export function normalizeWorkspaceRoot(workspaceRoot: string | null | undefined): string {
   if (typeof workspaceRoot !== "string") return "";
   const trimmed = workspaceRoot.trim();
@@ -136,13 +144,26 @@ const activeInternalThreadIds = new Set<string>();
 
 let seenProjects: Set<string> = loadSeenProjects();
 let storeVersion = 0;
-let cachedIconsList: readonly StoredProjectIcon[] = [];
-let cachedIconsListVersion = -1;
 let enhancementsEnabled = true;
 let latestProjects: ReadonlyArray<ProjectLike> = [];
 let repoFaviconChecker: ((project: ProjectLike) => boolean) | null = null;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let dbHydrated = false;
+
+function buildStoreSnapshot(): IconStoreSnapshot {
+  const allIcons = Object.freeze(
+    Array.from(iconsMap.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)),
+  );
+  return Object.freeze({
+    version: storeVersion,
+    enhancementsEnabled,
+    icons: iconsMap,
+    statuses: statusMap,
+    allIcons,
+  });
+}
+
+let currentSnapshot: IconStoreSnapshot = buildStoreSnapshot();
 
 function getLocalStorageSafe(): Storage | null {
   try {
@@ -189,6 +210,7 @@ function persistSeenProjects(): void {
 
 function bumpStore(): void {
   storeVersion += 1;
+  currentSnapshot = buildStoreSnapshot();
   for (const listener of listeners) {
     try {
       listener();
@@ -348,6 +370,10 @@ export function getStoreVersion(): number {
   return storeVersion;
 }
 
+export function getStoreSnapshot(): IconStoreSnapshot {
+  return currentSnapshot;
+}
+
 export function notifyCodexStatusChanged(): void {
   bumpStore();
 }
@@ -418,10 +444,11 @@ export function getLatestProjects(): ReadonlyArray<ProjectLike> {
 export function lookupProjectIcon(
   project: ProjectLike | null | undefined,
   fallbackProjects: ReadonlyArray<ProjectLike> = [],
+  snapshot: IconStoreSnapshot = currentSnapshot,
 ): StoredProjectIcon | null {
   const targets = collectProjectTargets(project, fallbackProjects);
   for (const target of targets) {
-    const rec = iconsMap.get(target.key);
+    const rec = snapshot.icons.get(target.key);
     if (rec) return rec;
   }
   return null;
@@ -430,10 +457,11 @@ export function lookupProjectIcon(
 export function lookupProjectStatus(
   project: ProjectLike | null | undefined,
   fallbackProjects: ReadonlyArray<ProjectLike> = [],
+  snapshot: IconStoreSnapshot = currentSnapshot,
 ): ProjectIconStatus | null {
   const targets = collectProjectTargets(project, fallbackProjects);
   for (const target of targets) {
-    const status = statusMap.get(target.key);
+    const status = snapshot.statuses.get(target.key);
     if (status) return status;
   }
   return null;
@@ -544,14 +572,10 @@ export async function clearAllProjectIcons(): Promise<void> {
   await idbClearAll();
 }
 
-export function getAllStoredIcons(): readonly StoredProjectIcon[] {
-  if (cachedIconsListVersion !== storeVersion) {
-    cachedIconsList = Array.from(iconsMap.values()).sort(
-      (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0),
-    );
-    cachedIconsListVersion = storeVersion;
-  }
-  return cachedIconsList;
+export function getAllStoredIcons(
+  snapshot: IconStoreSnapshot = currentSnapshot,
+): readonly StoredProjectIcon[] {
+  return snapshot.allIcons;
 }
 
 export function isProjectSeen(key: string): boolean {
@@ -637,8 +661,6 @@ export function resetStoreForTests(): void {
   latestProjects = [];
   repoFaviconChecker = null;
   dbHydrated = false;
-  cachedIconsList = [];
-  cachedIconsListVersion = -1;
   const storage = getLocalStorageSafe();
   if (storage) {
     try {
