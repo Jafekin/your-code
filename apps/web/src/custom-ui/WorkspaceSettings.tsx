@@ -70,6 +70,8 @@ export function WorkspaceSettings() {
         {toggle("unreadSide", undefined, !prefs.sideChats)}
         {toggle("agents")}
         {toggle("copySide", copy.copyHint)}
+        {toggle("sideQuotes", copy.sideQuotesHint)}
+        {toggle("reportQuotes", copy.reportQuotesHint)}
       </SettingsSection>
       <SettingsSection title={copy.composer}>
         {toggle("composerInside", copy.composerHint)}
@@ -105,6 +107,7 @@ export function WorkspaceSettings() {
             </Select>
           }
         />
+        {toggle("quotaAlerts", copy.quotaAlertsHint, !prefs.limits && !prefs.limitsBar)}
         {toggle("averageLimits", copy.averageHint, !prefs.limits && !prefs.limitsBar)}
       </SettingsSection>
       <SettingsSection title={copy.nav} description={copy.navHint}>

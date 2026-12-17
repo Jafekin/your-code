@@ -1,23 +1,45 @@
-# 前端强化 · 本地版本库
+<p align="center"><img src="apps/web/public/icon-192x192.png" alt="" width="76"></p>
+<h1 align="center">Your Code</h1>
 
-此仓库记录个人使用的非官方前端改动，未配置远程仓库。自定义版本使用本仓库的 Git 标签，和 T3 Code 官方版本分别管理。
+**Your Code 是基于 [T3 Code v0.1.16](https://github.com/pingdotgg/t3code/tree/v0.1.16) 的非官方自定义前端。** 与 T3 Tools, Inc. 无隶属关系，未经其背书，也不由其维护。
 
-## v0.2.0
+Your Code is an unofficial custom frontend for T3 Code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-基于 T3 Code `v0.1.16`，本版增加额度来源筛选和 Agent 优先级，改进整行图标的自适应间距，并将内嵌输入框控件靠左对齐、取消重复的玻璃背景。
+[下载 v0.3.0 前端 ZIP](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.0/Your-Code-v0.3.0.zip) · [版本记录](https://github.com/iccsPr1nce/your-code/releases) · [使用指南](WORKSPACE-UI.md)
 
-| 项目 | Git 标识 |
-| --- | --- |
-| 官方基线提交 | `64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff` |
-| 本地开发仓库提交 | `999262d51218fd3929c0a049c69cd76312b012da` |
-| 应用改动后的完整源码树 | `3a2c0be31279e302e4fa1854d2d6ac01f9bb7572` |
+## 安装
 
-## 文件与恢复
+1. 在 Releases 下载 **Your-Code-v0.3.0.zip**，完整解压到一个可以长期保留的目录。GitHub 自动生成的 Source code 压缩包仅供开发。
+2. 保存草稿，在支持自定义前端的 T3 Code 桌面版中打开 **View → Use Custom Frontend…**。Windows 可按 Alt 显示菜单，macOS 使用顶部菜单。
+3. 选择直接包含 `index.html` 和 `assets` 的文件夹。自定义前端可访问客户端数据和功能，请核实来源后再选择 **Trust and Use**。
+4. 打开 **设置 → 前端强化**。偏好保存在本机，发行包不带个人配置。遇到兼容问题可从 **View → Restore Bundled Frontend** 恢复内置前端。
 
-- `apps/web/src/custom-ui/` 保存新增组件、偏好设置和中英文文案。
-- `integration.patch` 保存对官方已有文件的改动，包含组件接入、客户端排序逻辑和测试。
-- `WORKSPACE-UI.md` 记录构建、加载和使用方式。桌面端继续加载开发仓库中的 `apps/web/dist`。
+## 功能
 
-要从标签恢复，在官方基线提交的干净工作目录中用 `git apply` 应用该标签中的 `integration.patch`，再将同一标签的 `apps/web/src/custom-ui/` 和 `WORKSPACE-UI.md` 按相对路径复制到工作目录。重新构建后即可加载。已含这些改动的开发目录无需重复应用补丁。
+- **额度监控**　筛选环境、排序 Agent、按账户查看或按服务商平均。可选五种布局，已用达到 80% 和 90% 时分别以黄底深色字、红底白字提醒。
+- **会话管理**　通知排序优先展示待查看和运行中的会话。侧聊、子任务从会话卡片展开，可区分运行中和完成待查看。
+- **输入框**　悬停查看上下文用量，直接操作环境、工作树、分支和权限控件。
+- **引用和批注**　主对话与侧聊互相引用，可复制侧聊链接。在自包含 HTML 报告中选择文字即可引用，支持回跳。
 
-日常开发仍在 `D:\workspace\t3code` 中进行。保存新版本时，需要同步本仓库的组件、补丁和基线记录，验证后再提交并添加新标签。切换本仓库的标签不会直接改变运行中的桌面端。
+## Quick start
+
+Download the built ZIP from Releases and extract it. In T3 Code Desktop, choose **View → Use Custom Frontend…** and select the folder containing `index.html`. Only trust builds you have verified. To undo, choose **View → Restore Bundled Frontend**. This version targets desktop v0.1.16.
+
+## 从源码构建
+
+仓库保存增强组件、品牌资源和针对固定上游版本的补丁。使用 Git、Node.js 26.14.0、pnpm 12.26.0 和 Python 3。在此仓库根目录执行以下命令，创建全新的构建目录。
+
+```sh
+git clone --depth 1 --branch v0.1.16 https://github.com/pingdotgg/t3code.git ../your-code-build
+python apply.py ../your-code-build
+cd ../your-code-build
+pnpm install --filter "@t3tools/web..." --filter "@t3tools/monorepo" --filter "./oxlint-plugin-t3code" --frozen-lockfile
+cd apps/web
+pnpm run build
+```
+
+成品目录为 `apps/web/dist`。构建桌面前端时保留默认连接设置，请勿配置 `VITE_HTTP_URL` 或 `VITE_WS_URL`。发布时排除源映射、`.vite` 和 `.well-known`，保留 LICENSE 和第三方许可清单。
+
+## 许可
+
+代码采用 [MIT](LICENSE) 许可。上游商标与品牌素材另受[上游品牌政策](https://github.com/pingdotgg/t3code/blob/v0.1.16/TRADEMARK.md)约束。v0.0.1 至 v0.2.0 标签记录早期开发补丁，首个公开发行包为 v0.3.0。

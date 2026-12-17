@@ -14,3 +14,25 @@
 [data-usage-toolbar] > [data-toolbar-icon] > button {
   width: 100%;
 }
+
+/* Paint outside the digits without changing the measured width of the toolbar. */
+[data-quota-alert] {
+  display: inline-block;
+  line-height: 1.16;
+  border-radius: 3px;
+  background: var(--quota-alert-bg);
+  box-shadow:
+    1px 0 var(--quota-alert-bg),
+    -1px 0 var(--quota-alert-bg);
+  font-weight: 600;
+}
+
+[data-quota-alert="warning"] {
+  --quota-alert-bg: #ffc107;
+  color: #2b2007;
+}
+
+[data-quota-alert="critical"] {
+  --quota-alert-bg: #c42b1c;
+  color: #fff;
+}

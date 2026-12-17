@@ -64,6 +64,17 @@ export function displayReading(used: number, showUsed: boolean, averaged: boolea
   return Math.round((showUsed ? used : 100 - used) * 10) / 10;
 }
 
+// Compare unrounded usage, independent of the selected display direction.
+export function quotaPercent(used: number, value: number, enabled: boolean) {
+  const level =
+    enabled && Number.isFinite(used) && used >= 80
+      ? used >= 90
+        ? "critical"
+        : "warning"
+      : undefined;
+  return <span data-quota-alert={level}>{value}%</span>;
+}
+
 function countdown(at: string | undefined, now: number) {
   if (!at || !Number.isFinite(Date.parse(at))) return "--";
   const minutes = Math.max(0, Math.ceil((Date.parse(at) - now) / 60000));
@@ -106,12 +117,20 @@ export function UsageBar({
   const unit = showUsed ? copy.barUsed : copy.barLeft;
   const wanted = prefs.usageLayout;
   const advanced = wanted === "monitor" || wanted === "windows";
-  const value = (chip: LimitChip, r: Reading | null) =>
-    r ? displayReading(r.used, showUsed, chip.averaged === true) + "%" : "--";
+  const value = (chip: LimitChip, r: Reading | null, dense = false) =>
+    r
+      ? quotaPercent(
+          r.used,
+          dense
+            ? Math.round(showUsed ? r.used : 100 - r.used)
+            : displayReading(r.used, showUsed, chip.averaged === true),
+          prefs.quotaAlerts,
+        )
+      : "--";
   const short = (r: Reading, dense: boolean) => {
     if (r.kind === "session") {
       if (r.duration && r.duration % 60 === 0) return r.duration / 60 + "h";
-      return /5\s*(h|小时)/i.test(r.label) ? "5h" : copy.session;
+      return /5\s*(h|灏忔椂)/i.test(r.label) ? "5h" : copy.session;
     }
     if (r.kind === "weekly") return dense && copy.week === "Week" ? "7d" : copy.week;
     if (r.kind === "monthly") return copy.month;
@@ -138,10 +157,13 @@ export function UsageBar({
       {selected.map((r) => (
         <span
           key={r.id}
-          className={cn("block max-w-16 truncate whitespace-nowrap", dense && "max-w-10")}
+          className={cn(
+            "block max-w-16 overflow-clip whitespace-nowrap [overflow-clip-margin:1px]",
+            dense && "max-w-10",
+          )}
         >
           <span className="text-muted-foreground">{short(r, dense)} </span>
-          {dense ? Math.round(showUsed ? r.used : 100 - r.used) + "%" : value(chip, r)}
+          {value(chip, r, dense)}
           {wanted === "monitor" && (
             <span className="block text-muted-foreground">
               {countdown(r.resetsAt, now).replace(" ", "")}
@@ -199,13 +221,13 @@ export function UsageBar({
     const hint = (
       <div className="grid gap-1">
         <strong>
-          {chip.name} · {unit}
+          {chip.name} 路 {unit}
         </strong>
         {chip.readings.length === 0
           ? copy.unavailable
           : chip.readings.map((r) => (
               <span key={r.id}>
-                {r.label} · {value(chip, r)}{" "}
+                {r.label} 路 {value(chip, r)}{" "}
                 {r.resetsAt && copy.nextReset + " " + countdown(r.resetsAt, now)}
               </span>
             ))}
@@ -218,9 +240,14 @@ export function UsageBar({
         render={
           <span
             data-usage-driver={chip.driver}
-            aria-label={[chip.name, highest?.label, unit, value(chip, highest)]
+            aria-label={[
+              chip.name,
+              highest?.label,
+              unit,
+              highest ? displayReading(highest.used, showUsed, chip.averaged === true) + "%" : "--",
+            ]
               .filter(Boolean)
-              .join(" · ")}
+              .join(" 路 ")}
             className="inline-flex shrink-0 items-center text-sidebar-foreground"
             style={{ columnGap: iconGap }}
           />

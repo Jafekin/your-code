@@ -34,7 +34,13 @@ import { environmentPresentations } from "~/state/presentation";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useWorkspaceText, useWorkspacePreferences } from "./preferences";
-import { UsageBar, averageReadings, displayReading, type LimitChip } from "./UsageBar";
+import {
+  UsageBar,
+  averageReadings,
+  displayReading,
+  quotaPercent,
+  type LimitChip,
+} from "./UsageBar";
 
 type LimitsProps = {
   current: ScopedThreadRef | null;
@@ -165,7 +171,16 @@ function LimitsPanel({
   const windowRow = (w: ServerProviderUsageWindow) => {
     const n = usageLimitDisplayPercent(remainingPercent(w), showUsed);
     const reset = formatResetsIn(w, now, m, "refill");
-    return <LimitMeter key={w.id} label={w.label} value={n} note={reset} />;
+    return (
+      <LimitMeter
+        key={w.id}
+        label={w.label}
+        value={n}
+        used={w.usedPercent}
+        alerts={prefs.quotaAlerts}
+        note={reset}
+      />
+    );
   };
   const accountRow = (account: LimitAccount, i: number) => {
     const provider = providerClients.get(account.driver)?.label ?? String(account.driver);
@@ -201,7 +216,12 @@ function LimitsPanel({
             <span>{hint}</span>
             {account.limits.windows.map((w) => (
               <span key={w.id}>
-                {w.label} · {usageLimitDisplayPercent(remainingPercent(w), showUsed)}%{" "}
+                {w.label} ·{" "}
+                {quotaPercent(
+                  w.usedPercent,
+                  usageLimitDisplayPercent(remainingPercent(w), showUsed),
+                  prefs.quotaAlerts,
+                )}{" "}
                 {w.resetsAt && new Date(w.resetsAt).toLocaleString()}
               </span>
             ))}
@@ -260,7 +280,13 @@ function LimitsPanel({
       const members = byDriver.get(account.driver)!;
       chips.push(group);
       rows.push(
-        <AverageLimits key={group.key} group={group} count={members.length} showUsed={showUsed}>
+        <AverageLimits
+          key={group.key}
+          group={group}
+          count={members.length}
+          showUsed={showUsed}
+          alerts={prefs.quotaAlerts}
+        >
           {members.map((j) => accountRow(accounts[j]!, j))}
         </AverageLimits>,
       );
@@ -411,7 +437,19 @@ function LimitsPanel({
   );
 }
 
-function LimitMeter({ label, value, note }: { label: string; value: number; note: string | null }) {
+function LimitMeter({
+  label,
+  value,
+  used,
+  alerts,
+  note,
+}: {
+  label: string;
+  value: number;
+  used: number;
+  alerts: boolean;
+  note: string | null;
+}) {
   return (
     <span className="flex items-center gap-1.5 text-2xs leading-4 text-muted-foreground tabular-nums">
       <span className="min-w-9 flex-1 truncate">{label}</span>
@@ -430,7 +468,7 @@ function LimitMeter({ label, value, note }: { label: string; value: number; note
         />
       </span>
       <span className="min-w-8 shrink-0 text-end font-medium text-sidebar-foreground">
-        {value}%
+        {quotaPercent(used, value, alerts)}
       </span>
     </span>
   );
@@ -439,11 +477,13 @@ function LimitMeter({ label, value, note }: { label: string; value: number; note
 function AverageLimits({
   group,
   count,
+  alerts,
   showUsed,
   children,
 }: {
   group: LimitChip;
   count: number;
+  alerts: boolean;
   showUsed: boolean;
   children: ReactNode;
 }) {
@@ -469,6 +509,8 @@ function AverageLimits({
           <LimitMeter
             key={w.id}
             label={w.label}
+            used={w.used}
+            alerts={alerts}
             value={displayReading(w.used, showUsed, true)}
             note={w.count === count ? null : w.count + "/" + count}
           />

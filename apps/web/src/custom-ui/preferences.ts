@@ -6,7 +6,7 @@ import { useLocale } from "gt-react";
 import { createContext } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.2.0";
+export const UI_VERSION = "v0.3.0";
 export const USAGE_LAYOUTS = ["auto", "minimal", "horizontal", "windows", "monitor"] as const;
 const on = Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true)));
 const stringList = Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([])));
@@ -20,12 +20,15 @@ const Preferences = Schema.Struct({
   notifications: on,
   unreadSide: on,
   copySide: on,
+  sideQuotes: on,
+  reportQuotes: on,
   composerInside: on,
   usageLayout: Schema.Literals(USAGE_LAYOUTS).pipe(
     Schema.withDecodingDefault(Effect.succeed("auto" as const)),
   ),
   limits: Schema.Boolean,
   limitsBar: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  quotaAlerts: on,
   averageLimits: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   context: Schema.Boolean,
   sideChats: Schema.Boolean,
@@ -40,10 +43,13 @@ export const defaults: typeof Preferences.Type = {
   notifications: true,
   unreadSide: true,
   copySide: true,
+  sideQuotes: true,
+  reportQuotes: true,
   composerInside: true,
   usageLayout: "auto",
   limits: true,
   limitsBar: true,
+  quotaAlerts: true,
   averageLimits: false,
   context: true,
   sideChats: true,
