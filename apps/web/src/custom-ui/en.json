@@ -63,6 +63,8 @@
   "pinHint": "Click trigger to pin",
   "threads": "Threads and notifications",
   "notifications": "Sort by notifications",
+  "autoHideCompletions": "Auto-hide completion banners on Windows",
+  "autoHideCompletionsHint": "Use the Windows banner duration. Clicking a notification in Notification Center may not reopen the thread. Turn this off to keep completion banners on screen.",
   "notificationsHint": "Show unread completions first, then running threads. Toggle with the sidebar bell.",
   "priority": "Priorities",
   "unreadSide": "Highlight unread side chat results",

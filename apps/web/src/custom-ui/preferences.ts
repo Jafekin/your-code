@@ -4,9 +4,9 @@ import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import { useLocale } from "gt-react";
 import { createContext } from "react";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { readLocalStorageValue, useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.3.1";
+export const UI_VERSION = "v0.3.2";
 export const USAGE_LAYOUTS = ["auto", "minimal", "horizontal", "windows", "monitor"] as const;
 const on = Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true)));
 const stringList = Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([])));
@@ -18,6 +18,7 @@ const Preferences = Schema.Struct({
   usageEnvironments: stringList,
   enabled: Schema.Boolean,
   notifications: on,
+  autoHideCompletions: on,
   unreadSide: on,
   copySide: on,
   sideQuotes: on,
@@ -45,6 +46,7 @@ export const defaults: typeof Preferences.Type = {
   usageOrder: [],
   usageEnvironments: [],
   notifications: true,
+  autoHideCompletions: true,
   unreadSide: true,
   copySide: true,
   sideQuotes: true,
@@ -62,8 +64,13 @@ export const defaults: typeof Preferences.Type = {
   barSide: "below",
   barHeight: null,
 };
+const storageKey = "local:workspace-ui:v1";
 export function useWorkspacePreferences() {
-  return useLocalStorage("local:workspace-ui:v1", defaults, Preferences);
+  return useLocalStorage(storageKey, defaults, Preferences);
+}
+export function shouldAutoHideCompletions() {
+  const prefs = readLocalStorageValue(storageKey, defaults, Preferences);
+  return prefs.enabled && prefs.autoHideCompletions;
 }
 export const TreeOptions = createContext<typeof Preferences.Type | null>(null);
 

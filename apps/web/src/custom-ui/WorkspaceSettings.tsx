@@ -15,6 +15,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { Switch } from "~/components/ui/switch";
+import { isWindowsPlatform } from "~/lib/utils";
 import {
   defaults,
   UI_VERSION,
@@ -68,6 +69,8 @@ export function WorkspaceSettings() {
       </SettingsSection>
       <SettingsSection title={copy.threads}>
         {toggle("notifications", copy.notificationsHint)}
+        {isWindowsPlatform(navigator.platform) &&
+          toggle("autoHideCompletions", copy.autoHideCompletionsHint)}
         {toggle("sideChats", copy.taskHint)}
         {toggle("unreadSide", undefined, !prefs.sideChats)}
         {toggle("agents")}

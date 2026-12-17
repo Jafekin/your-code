@@ -131,7 +131,7 @@ index bb326051109e4814bdfa389758b4b79b0177f2f9..6781fe01b8ae8fc2c7bfbc2b6090f915
            threadId={threadId}
            {...(draftId ? { draftId } : {})}
 diff --git a/apps/web/src/components/ChatView.browser.test.tsx b/apps/web/src/components/ChatView.browser.test.tsx
-index c7a76338040dbb82b934eadc26a791c8c4f914d2..f60a31ee4b194192e4717e718431eacb23753855 100644
+index c7a76338040dbb82b934eadc26a791c8c4f914d2..46ed8899b7272ab055f748ebcb979edf6fb0cd53 100644
 --- a/apps/web/src/components/ChatView.browser.test.tsx
 +++ b/apps/web/src/components/ChatView.browser.test.tsx
 @@ -1,14 +1,19 @@
@@ -164,7 +164,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..f60a31ee4b194192e4717e718431eacb
    ENVIRONMENT_ID,
    PROJECT_ID,
    answerRpc,
-@@ -93,6 +100,566 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
+@@ -93,6 +100,572 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
  });
  
@@ -422,6 +422,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..f60a31ee4b194192e4717e718431eacb
 +
 +it("positions and resizes the standalone usage bar without moving the bottom toolbar", async () => {
 +  using styles = quoteLayout();
++  using _windows = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
 +  await page.viewport(1360, 900);
 +  const key = "local:workspace-ui:v1";
 +  localStorage.setItem(
@@ -464,6 +465,10 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..f60a31ee4b194192e4717e718431eacb
 +    container: styles.container,
 +  });
 +  const position = page.getByLabelText("Usage bar position");
++  const autoHide = page.getByRole("switch", { name: "Auto-hide completion banners on Windows" });
++  await expect.element(autoHide).toBeChecked();
++  await autoHide.click();
++  expect(JSON.parse(localStorage.getItem(key)!).autoHideCompletions).toBe(false);
 +  const closeSettings = async () => {
 +    await router.navigate({ to: `/${ENVIRONMENT_ID}/${thread.id}` });
 +    await expect.element(position).not.toBeInTheDocument();
@@ -506,6 +511,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..f60a31ee4b194192e4717e718431eacb
 +  expect(reading().getBoundingClientRect().height).toBeGreaterThan(initialSize);
 +  expect(footer().getBoundingClientRect().bottom).toBe(bottom);
 +  await router.navigate({ to: "/settings/enhancements" });
++  await expect.element(autoHide).not.toBeChecked();
 +  await choose("Beside toolbar icons");
 +  expect(footer().contains(bar())).toBe(true);
 +  await expect.element(handle).not.toBeInTheDocument();
@@ -1409,6 +1415,87 @@ index 7e3ebef5692b1ae244838e6b89bcfa7c22c6b5b2..efd7311adf8beef6c1485759c57f9bcb
 -  return <img src={appIconUrl} alt="" className={props.className} />;
 +  return <img src="/apple-touch-icon.png" alt="" className={props.className} />;
  }
+diff --git a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
+index b3d7cecf3e53f6ecfbc31532a1c11de345d47db4..8e7aa417e212bf0c0dfe96e1c2e5aaf56fe5aba9 100644
+--- a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
++++ b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
+@@ -448,6 +448,44 @@ it("closes a completion notification once the thread is read on another client",
+   expect(state.badge).toHaveBeenLastCalledWith(0);
+ });
+ 
++it("uses the current Windows banner preference for each completion and keeps unread badges", async () => {
++  await using app = setup();
++  using platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
++  const key = "local:workspace-ui:v1";
++  const before = localStorage.getItem(key);
++  using cleanup = new DisposableStack();
++  cleanup.defer(() => {
++    if (before === null) localStorage.removeItem(key);
++    else localStorage.setItem(key, before);
++  });
++  const previous = { enabled: true, limits: false, context: true, sideChats: true, agents: true };
++  localStorage.setItem(key, JSON.stringify(previous));
++  app.start();
++  let time = Date.parse("2026-09-13T07:00:00.000Z");
++  const complete = (turnId: string) => {
++    time += 1000;
++    state.shells.set("one", shell({ latestTurn: { turnId, state: "running", completedAt: null } }));
++    state.shells.set(
++      "one",
++      shell({
++        latestTurn: { turnId, state: "completed", completedAt: new Date(time).toISOString() },
++      }),
++    );
++    return TestNotification.sent.at(-1)!;
++  };
++  const first = complete("first");
++  expect(first.options.requireInteraction).toBe(false);
++  first.dispatchEvent(new Event("close"));
++  expect(state.badge).toHaveBeenLastCalledWith(1);
++  localStorage.setItem(key, JSON.stringify({ ...previous, autoHideCompletions: false }));
++  expect(complete("sticky").options.requireInteraction).toBe(true);
++  localStorage.setItem(key, JSON.stringify({ ...previous, enabled: false }));
++  expect(complete("native").options.requireInteraction).toBe(true);
++  platform.mockReturnValue("MacIntel");
++  expect(complete("other-platform").options.requireInteraction).toBe(false);
++  expect(TestNotification.sent).toHaveLength(4);
++});
++
+ it("gives each Windows notification for a thread its own tag and closes the previous one", async () => {
+   await using app = setup();
+   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+@@ -457,6 +495,7 @@ it("gives each Windows notification for a thread its own tag and closes the prev
+   state.shells.set("one", waiting("request-1"));
+   state.shells.set("one", waiting("request-2"));
+   const [first, second] = TestNotification.sent;
++  expect(first!.options.requireInteraction).toBe(false);
+   expect(second!.tag).not.toBe(first!.tag);
+   expect(first!.close).toHaveBeenCalled();
+   expect(state.badge).toHaveBeenLastCalledWith(1);
+diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
+index 4b208fd9c7b95ae5cd8d669c877051a18e1d6a5b..598bef0cd66dafdd433fcfeb8f0cdbc7745cba57 100644
+--- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
++++ b/apps/web/src/components/ThreadNotificationCoordinator.tsx
+@@ -21,6 +21,7 @@ import {
+ } from "lucide-react";
+ 
+ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
++import { shouldAutoHideCompletions } from "../custom-ui/preferences";
+ import { isWindowsPlatform } from "../lib/utils";
+ import { environmentSummaries } from "../state/presentation";
+ import { environmentShell } from "../state/shell";
+@@ -272,8 +273,9 @@ export function startThreadNotifications(
+         // trackNotification closes the thread's previous one instead.
+         tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
+         silent: true,
+-        // Windows drops clicks after a toast moves into Notification Center.
+-        requireInteraction: kind === "completion" && windows,
++        // Let Windows time out the banner without clearing the unread badge.
++        // Sticky mode avoids lost clicks after a toast moves into Notification Center.
++        requireInteraction: kind === "completion" && windows && !shouldAutoHideCompletions(),
+       });
+       trackNotification(environmentId, thread, notification);
+       notification.addEventListener("click", () => {
 diff --git a/apps/web/src/components/chat/AssistantCitationChip.tsx b/apps/web/src/components/chat/AssistantCitationChip.tsx
 index 61a8afe919cd2afca970f53556c8d02cc7dd3831..2b8d7a54101d8e606d59295f04e167fa5a6fed6c 100644
 --- a/apps/web/src/components/chat/AssistantCitationChip.tsx
