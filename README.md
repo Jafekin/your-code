@@ -5,7 +5,7 @@
 
 Your Code is an unofficial custom frontend for T3 Code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-[下载 v0.3.0 前端 ZIP](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.0/Your-Code-v0.3.0.zip) · [版本记录](https://github.com/iccsPr1nce/your-code/releases) · [使用指南](WORKSPACE-UI.md)
+[下载 v0.3.3 前端 ZIP](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.3/Your-Code-v0.3.3.zip) · [版本记录](https://github.com/iccsPr1nce/your-code/releases) · [使用指南](WORKSPACE-UI.md)
 
 ## 欢迎 DIY 你的前端
 
@@ -19,7 +19,7 @@ Your Code is an unofficial custom frontend for T3 Code. It is not affiliated wit
 
 ## 安装
 
-1. 在 Releases 下载 **Your-Code-v0.3.0.zip**，完整解压到一个可以长期保留的目录。GitHub 自动生成的 Source code 压缩包仅供开发。
+1. 在 Releases 下载 **Your-Code-v0.3.3.zip**，完整解压到一个可以长期保留的目录。GitHub 自动生成的 Source code 压缩包仅供开发。
 2. 保存草稿，在支持自定义前端的 T3 Code 桌面版中打开 **View → Use Custom Frontend…**。Windows 可按 Alt 显示菜单，macOS 使用顶部菜单。
 3. 选择直接包含 `index.html` 和 `assets` 的文件夹。自定义前端可访问客户端数据和功能，请核实来源后再选择 **Trust and Use**。
 4. 打开 **设置 → 前端强化**。偏好保存在本机，发行包不带个人配置。遇到兼容问题可从 **View → Restore Bundled Frontend** 恢复内置前端。
@@ -27,7 +27,9 @@ Your Code is an unofficial custom frontend for T3 Code. It is not affiliated wit
 ## 功能
 
 - **额度监控**　筛选环境、排序 Agent、按账户查看或按服务商平均。可选五种布局，已用达到 80% 和 90% 时分别以黄底深色字、红底白字提醒。
-- **会话管理**　通知排序优先展示待查看和运行中的会话。侧聊、子任务从会话卡片展开，可区分运行中和完成待查看。
+- **额度栏位置**　可与工具图标同行，也可放在上方或下方。独立显示时拖动上边缘调整高度，双击恢复自动高度。
+- **会话管理**　通知排序优先展示待查看和运行中的会话。打开未读的完成会话后，卡片留在优先区，切换会话时再归位。侧聊、子任务可从会话卡片展开。
+- **Windows 通知**　会话完成横幅默认按系统设置的时长收起，可在「前端强化」里切回常驻。
 - **输入框**　悬停查看上下文用量，直接操作环境、工作树、分支和权限控件。
 - **引用和批注**　主对话与侧聊互相引用，可复制侧聊链接。在自包含 HTML 报告中选择文字即可引用，支持回跳。
 
