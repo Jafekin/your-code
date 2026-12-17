@@ -51,8 +51,14 @@
     "idle": "Idle"
   },
   "taskHint": "Hover to preview, click to pin. Click again or press Esc to close.",
-  "inlineBar": "Place limits beside the sidebar tools",
-  "inlineHint": "Share the toolbar or turn off for a separate bar.",
+  "barPosition": "Usage bar position",
+  "positions": {
+    "inline": "Beside toolbar icons",
+    "above": "Above toolbar icons",
+    "below": "Below toolbar icons"
+  },
+  "positionHint": "On a separate row, drag the top edge to resize. Double-click to restore automatic height.",
+  "resizeBar": "Drag to resize the usage bar. Double-click to restore automatic height.",
   "pinned": "Pinned",
   "pinHint": "Click trigger to pin",
   "threads": "Threads and notifications",

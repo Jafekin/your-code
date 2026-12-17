@@ -1,6 +1,6 @@
 import type { LimitAccount, LimitPool } from "@t3tools/shared/usageLimits";
 import { ChevronUp, RefreshCw, Gauge } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
@@ -87,6 +87,69 @@ function countdown(at: string | undefined, now: number) {
 function peak(readings: readonly Reading[]) {
   return readings.reduce<Reading | null>((a, b) => (!a || b.used > a.used ? b : a), null);
 }
+
+// Store heights in sixteenths of a rem so they follow the interface font size.
+function useBarHeight(
+  min: number,
+  automatic: number,
+  saved: number | null,
+  save: (height: number | null) => void,
+  label: string,
+) {
+  const [preview, setPreview] = useState<number | null>(null);
+  const drag = useRef<{ id: number; y: number; start: number; scale: number } | null>(null);
+  const max = 64;
+  const clamp = (n: number) => Math.max(min, Math.min(max, Math.round(n)));
+  const height = clamp(preview ?? saved ?? automatic);
+  const cancel = () => {
+    drag.current = null;
+    setPreview(null);
+  };
+  const handle = (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={height}
+      tabIndex={0}
+      className="absolute inset-x-1 -top-1 z-10 flex h-2 cursor-row-resize touch-none items-center justify-center outline-none select-none [-webkit-app-region:no-drag] after:h-0.5 after:w-8 after:rounded-full after:bg-sidebar-foreground/20 hover:after:bg-sidebar-foreground/60 focus-visible:after:bg-sidebar-foreground active:after:bg-sidebar-foreground"
+      onPointerDown={(event) => {
+        if (event.button !== 0 || drag.current) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const root = event.currentTarget.ownerDocument.documentElement;
+        const scale = 16 / parseFloat(getComputedStyle(root).fontSize);
+        drag.current = { id: event.pointerId, y: event.clientY, start: height, scale };
+      }}
+      onPointerMove={(event) => {
+        const d = drag.current;
+        if (d?.id === event.pointerId) setPreview(clamp(d.start + (d.y - event.clientY) * d.scale));
+      }}
+      onPointerUp={(event) => {
+        const d = drag.current;
+        if (d?.id !== event.pointerId) return;
+        const next = clamp(d.start + (d.y - event.clientY) * d.scale);
+        cancel();
+        if (next !== d.start) save(next);
+      }}
+      onLostPointerCapture={cancel}
+      onPointerCancel={cancel}
+      onDoubleClick={() => save(null)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowUp") save(clamp(height + 2));
+        else if (event.key === "ArrowDown") save(clamp(height - 2));
+        else if (event.key === "Home" || event.key === "Enter") save(null);
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    />
+  );
+  return { height, handle };
+}
+
 export function UsageBar({
   now,
   chips,
@@ -112,7 +175,7 @@ export function UsageBar({
 }) {
   const copy = useWorkspaceText();
 
-  const [prefs] = useWorkspacePreferences();
+  const [prefs, set] = useWorkspacePreferences();
 
   const unit = showUsed ? copy.barUsed : copy.barLeft;
   const wanted = prefs.usageLayout;
@@ -212,11 +275,25 @@ export function UsageBar({
   const visible = readings.slice(0, visibleCount);
   // Both gaps grow continuously from 2px at the default font size.
   const slack = Math.max(0, space + 0.25 - sizes.preferred);
-  const spread = full
-    ? Math.min(1, slack / Math.max(0.125, 0.125 * chips.length + 0.25 * (chips.length - 1)))
-    : 0;
+  const gapBudget = 0.125 * chips.length + 0.25 * Math.max(0, chips.length - 1);
+  const spread = full && gapBudget > 0 ? Math.min(1, slack / gapBudget) : 0;
   const iconGap = 0.125 + 0.125 * spread + "rem";
   const providerGap = 0.125 + 0.25 * spread + "rem";
+  const automatic = advanced || stacked ? 36 : 24;
+  const { height, handle } = useBarHeight(
+    stacked ? 34 : advanced ? 30 : 22,
+    automatic,
+    prefs.barHeight,
+    (barHeight) => set((prev) => ({ ...prev, barHeight })),
+    copy.resizeBar,
+  );
+  // Enlarge the readings only with spare space. Keep the width probe at its original
+  // size so changing height cannot push another account out of the bar.
+  const preferred = sizes.preferred + spread * gapBudget + (showUnit ? 2.25 : 0);
+  const zoom =
+    !inline && full && sizes.preferred > 0 && chips.length > 0
+      ? Math.max(1, Math.min(1.25, height / automatic, (available - 1.5) / preferred))
+      : 1;
   const renderChip = ({ chip, highest, selected }: (typeof readings)[number]) => {
     const hint = (
       <div className="grid gap-1">
@@ -281,16 +358,15 @@ export function UsageBar({
       data-inline={inline}
       data-usage-layout={layout}
       data-visible-count={visible.length}
+      style={inline ? undefined : { height: height / 16 + "rem" }}
       className={cn(
         "flex min-w-0 items-center text-2xs text-muted-foreground tabular-nums",
         inline
           ? "relative h-8 overflow-hidden"
-          : cn(
-              "shrink-0 border-t border-sidebar-border bg-sidebar px-2",
-              advanced || stacked ? "h-9" : "h-6",
-            ),
+          : "relative shrink-0 border-t border-sidebar-border bg-sidebar px-2",
       )}
     >
+      {!inline && handle}
       <div
         aria-hidden="true"
         inert
@@ -319,7 +395,7 @@ export function UsageBar({
             render={
               <button
                 type="button"
-                style={{ columnGap: providerGap }}
+                style={{ columnGap: providerGap, zoom }}
                 className={cn(
                   "min-w-0 cursor-pointer items-center overflow-hidden rounded-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset",
                   stacked

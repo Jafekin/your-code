@@ -131,7 +131,7 @@ index bb326051109e4814bdfa389758b4b79b0177f2f9..6781fe01b8ae8fc2c7bfbc2b6090f915
            threadId={threadId}
            {...(draftId ? { draftId } : {})}
 diff --git a/apps/web/src/components/ChatView.browser.test.tsx b/apps/web/src/components/ChatView.browser.test.tsx
-index c7a76338040dbb82b934eadc26a791c8c4f914d2..7a8248fbf4555dc55dc0e7078008c68ae8f6ba35 100644
+index c7a76338040dbb82b934eadc26a791c8c4f914d2..f60a31ee4b194192e4717e718431eacb23753855 100644
 --- a/apps/web/src/components/ChatView.browser.test.tsx
 +++ b/apps/web/src/components/ChatView.browser.test.tsx
 @@ -1,14 +1,19 @@
@@ -164,7 +164,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..7a8248fbf4555dc55dc0e7078008c68a
    ENVIRONMENT_ID,
    PROJECT_ID,
    answerRpc,
-@@ -93,6 +100,463 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
+@@ -93,6 +100,566 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
  });
  
@@ -418,6 +418,109 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..7a8248fbf4555dc55dc0e7078008c68a
 +    .toHaveLength(1);
 +  expect(dispatchedCommands().some((c) => c.type === "message.dispatch")).toBe(false);
 +  expect(collectAssistantCitations(readComposerDraftPrompt(sideRef) ?? "")).toHaveLength(1);
++});
++
++it("positions and resizes the standalone usage bar without moving the bottom toolbar", async () => {
++  using styles = quoteLayout();
++  await page.viewport(1360, 900);
++  const key = "local:workspace-ui:v1";
++  localStorage.setItem(
++    key,
++    JSON.stringify({
++      enabled: true,
++      limits: false,
++      inlineBar: false,
++      context: true,
++      sideChats: true,
++      agents: true,
++      usageLayout: "monitor",
++    }),
++  );
++  using cleanup = new DisposableStack();
++  cleanup.defer(() => localStorage.removeItem(key));
++  const thread = threadWithHistory("bar", 1);
++  using _environment = installFakeEnvironment([thread], {
++    providers: [
++      {
++        ...CODEX_PROVIDER,
++        usageLimits: {
++          checkedAt: CODEX_PROVIDER.checkedAt,
++          windows: [
++            { kind: "session", id: "session", label: "5h", usedPercent: 32 },
++            { kind: "weekly", id: "weekly", label: "Week", usedPercent: 82 },
++          ],
++        },
++      },
++    ],
++  });
++  __setClientSettingsForTests({
++    ...DEFAULT_CLIENT_SETTINGS,
++    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
++  });
++  const router = getRouter(createMemoryHistory({ initialEntries: ["/settings/enhancements"] }));
++  await router.load();
++  await using _app = await render(<AppRoot router={router} />, {
++    router: false,
++    container: styles.container,
++  });
++  const position = page.getByLabelText("Usage bar position");
++  const closeSettings = async () => {
++    await router.navigate({ to: `/${ENVIRONMENT_ID}/${thread.id}` });
++    await expect.element(position).not.toBeInTheDocument();
++  };
++  await expect.element(position).toHaveTextContent("Below toolbar icons");
++  const bar = () => document.querySelector<HTMLElement>("[data-workspace-usage-bar]")!;
++  const footer = () => document.querySelector<HTMLElement>("[data-sidebar=footer]")!;
++  expect(bar().previousElementSibling).toBe(footer());
++  const choose = async (name: string) => {
++    await position.click();
++    await page.getByRole("option", { name }).click();
++    await expect.element(position).toHaveTextContent(name);
++  };
++  await choose("Above toolbar icons");
++  await closeSettings();
++  expect(bar().nextElementSibling).toBe(footer());
++  const bottom = footer().getBoundingClientRect().bottom;
++  const handle = page.getByRole("separator", { name: /Drag to resize the usage bar/ });
++  await expect.element(handle).toBeVisible();
++  const initial = bar().offsetHeight;
++  const reading = () => bar().querySelector<HTMLElement>("[data-usage-driver]")!;
++  const initialSize = reading().getBoundingClientRect().height;
++  await handle.hover();
++  const { x, y, width, height } = handle.element().getBoundingClientRect();
++  const frame = window.frameElement?.getBoundingClientRect();
++  const pointer = (type: "mousePressed" | "mouseMoved" | "mouseReleased", delta: number) =>
++    cdp().send("Input.dispatchMouseEvent", {
++      type,
++      x: x + width / 2 + (frame?.left ?? 0),
++      y: y + height / 2 - delta + (frame?.top ?? 0),
++      button: "left",
++      buttons: type === "mouseReleased" ? 0 : 1,
++      clickCount: 1,
++    });
++  await pointer("mousePressed", 0);
++  await pointer("mouseMoved", 16);
++  await expect.poll(() => bar().offsetHeight).toBe(initial + 16);
++  expect(JSON.parse(localStorage.getItem(key)!).barHeight).toBeNull();
++  await pointer("mouseReleased", 16);
++  expect(reading().getBoundingClientRect().height).toBeGreaterThan(initialSize);
++  expect(footer().getBoundingClientRect().bottom).toBe(bottom);
++  await router.navigate({ to: "/settings/enhancements" });
++  await choose("Beside toolbar icons");
++  expect(footer().contains(bar())).toBe(true);
++  await expect.element(handle).not.toBeInTheDocument();
++  await choose("Below toolbar icons");
++  await closeSettings();
++  expect(bar().offsetHeight).toBe(initial + 16);
++  await handle.dblClick();
++  await expect.poll(() => bar().offsetHeight).toBe(initial);
++  expect(JSON.parse(localStorage.getItem(key)!).barHeight).toBeNull();
++  (handle.element() as HTMLElement).focus();
++  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
++  expect(bar().offsetHeight).toBe(30);
++  expect(reading().getBoundingClientRect().height).toBeLessThan(bar().offsetHeight);
++  await userEvent.keyboard("{Enter}");
++  expect(bar().offsetHeight).toBe(initial);
 +});
 +
 +it("separates Codex accounts and opens the selected child from the workspace sidebar", async () => {

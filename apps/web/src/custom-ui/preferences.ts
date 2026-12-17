@@ -6,7 +6,7 @@ import { useLocale } from "gt-react";
 import { createContext } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.3.0";
+export const UI_VERSION = "v0.3.1";
 export const USAGE_LAYOUTS = ["auto", "minimal", "horizontal", "windows", "monitor"] as const;
 const on = Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true)));
 const stringList = Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([])));
@@ -34,6 +34,10 @@ const Preferences = Schema.Struct({
   sideChats: Schema.Boolean,
   agents: Schema.Boolean,
   inlineBar: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  barSide: Schema.Literals(["above", "below"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("below" as const)),
+  ),
+  barHeight: Schema.NullOr(Schema.Number).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
 });
 export const defaults: typeof Preferences.Type = {
   enabled: true,
@@ -55,6 +59,8 @@ export const defaults: typeof Preferences.Type = {
   sideChats: true,
   agents: true,
   inlineBar: true,
+  barSide: "below",
+  barHeight: null,
 };
 export function useWorkspacePreferences() {
   return useLocalStorage("local:workspace-ui:v1", defaults, Preferences);

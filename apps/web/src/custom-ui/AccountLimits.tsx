@@ -431,8 +431,9 @@ function LimitsPanel({
           )}
         </section>
       )}
+      {!inline && prefs.barSide === "above" && usageBar}
       {children(inline ? usageBar : null)}
-      {!inline && usageBar}
+      {!inline && prefs.barSide === "below" && usageBar}
     </>
   );
 }

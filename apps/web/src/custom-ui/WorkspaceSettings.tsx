@@ -25,13 +25,15 @@ import {
 export function WorkspaceSettings() {
   const [prefs, set] = useWorkspacePreferences();
   const copy = useWorkspaceText();
+  const position = prefs.inlineBar ? "inline" : prefs.barSide;
   const restore = window.desktopBridge?.isCustomFrontend?.()
     ? window.desktopBridge.restoreBundledFrontend
     : undefined;
   const toggle = (
     key: {
       [K in keyof typeof defaults]: (typeof defaults)[K] extends boolean ? K : never;
-    }[keyof typeof defaults],
+    }[keyof typeof defaults] &
+      keyof typeof copy,
     description?: string,
     off = false,
   ) => (
@@ -81,7 +83,36 @@ export function WorkspaceSettings() {
         <UsageSourceSettings />
         {toggle("limits")}
         {toggle("limitsBar", copy.barHint)}
-        {toggle("inlineBar", copy.inlineHint, !prefs.limitsBar)}
+        <SettingsRow
+          title={copy.barPosition}
+          description={copy.positionHint}
+          devicePreference
+          control={
+            <Select<keyof typeof copy.positions>
+              value={position}
+              disabled={!prefs.enabled || !prefs.limitsBar}
+              onValueChange={(value) => {
+                if (!value) return;
+                set((prev) => ({
+                  ...prev,
+                  inlineBar: value === "inline",
+                  barSide: value === "inline" ? prev.barSide : value,
+                }));
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={copy.barPosition} className="w-full sm:w-52">
+                <SelectValue>{copy.positions[position]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {(["inline", "above", "below"] as const).map((side) => (
+                  <SelectItem key={side} value={side}>
+                    {copy.positions[side]}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
         <SettingsRow
           title={copy.usageLayout}
           description={copy.layoutHint}

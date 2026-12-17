@@ -51,8 +51,14 @@
     "idle": "空闲"
   },
   "taskHint": "悬停预览列表，点击固定。再次点击或按 Esc 关闭。",
-  "inlineBar": "将额度栏放入底部工具行",
-  "inlineHint": "与工具图标共用一行。关闭后在下方独立显示。",
+  "barPosition": "额度栏位置",
+  "positions": {
+    "inline": "与工具图标同行",
+    "above": "工具图标上方",
+    "below": "工具图标下方"
+  },
+  "positionHint": "单独成行时，拖动额度栏上边缘调整高度，双击恢复自动高度。",
+  "resizeBar": "拖动调整额度栏高度，双击恢复自动高度",
   "pinned": "已固定",
   "pinHint": "点击入口固定",
   "threads": "会话与通知",
