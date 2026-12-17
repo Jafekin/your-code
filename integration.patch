@@ -989,6 +989,50 @@ index 0d9f3d6e52a3b86013a40c379a280583773f8a93..ee047bd53cfafafa1def12087fff51e7
          citation={citation}
          commentEditor={{
            open: commentTarget !== null,
+diff --git a/apps/web/src/components/ProjectFavicon.tsx b/apps/web/src/components/ProjectFavicon.tsx
+index 519171a11ae5a2b0734f6676536beee7cf5b053a..0c71e539e850871cd87fb823e738fdc4b3a10214 100644
+--- a/apps/web/src/components/ProjectFavicon.tsx
++++ b/apps/web/src/components/ProjectFavicon.tsx
+@@ -12,6 +12,10 @@ import { projectFaviconUrlAtom, refreshProjectFaviconUrl } from "../state/assets
+ import { deriveProjectIdentity } from "../projectIdentity";
+ import { projectIconColorClassName } from "../projectIconColors";
+ import { ProjectMonogram } from "./ProjectMonogram";
++import {
++  AiProjectIcon,
++  registerRepoFaviconChecker,
++} from "~/custom-ui/project-icon-gen/ProjectIconView";
+ import { observeIntersection } from "~/lib/observeIntersection";
+ import { cn } from "~/lib/utils";
+ 
+@@ -92,13 +96,27 @@ function renderExplicitProjectIcon(
+   return null;
+ }
+ 
+-export function ProjectFavicon(input: ProjectFaviconProps) {
++registerRepoFaviconChecker((project) => {
++  if (!project.environmentId || !project.workspaceRoot) return false;
++  const cached = projectFaviconCache.peek({
++    environmentId: project.environmentId as EnvironmentProject["environmentId"],
++    cwd: project.workspaceRoot,
++    faviconPath: project.faviconPath ?? null,
++  });
++  return Boolean(cached && !isProjectFaviconFallbackUrl(cached));
++});
++
++function BaseProjectFavicon(input: ProjectFaviconProps) {
+   const explicit = renderExplicitProjectIcon(input.project, input.className);
+   if (explicit !== null) return explicit;
+   if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
+   return <AutomaticProjectFavicon {...input} />;
+ }
+ 
++export function ProjectFavicon(input: ProjectFaviconProps) {
++  return <AiProjectIcon Original={BaseProjectFavicon} props={input} />;
++}
++
+ function previewProjectIcon(input: ProjectFaviconProps): ReactNode {
+   const candidates = input.fallbackProjects
+     ? [input.project, ...input.fallbackProjects]
 diff --git a/apps/web/src/components/Sidebar.browser.test.tsx b/apps/web/src/components/Sidebar.browser.test.tsx
 index 25f498b9c087a6705df0b114a0724797d872387d..a38e378c9059666acf02299aca24c08fd68e41fa 100644
 --- a/apps/web/src/components/Sidebar.browser.test.tsx
@@ -1037,19 +1081,23 @@ index 25f498b9c087a6705df0b114a0724797d872387d..a38e378c9059666acf02299aca24c08f
      stack.defer(() => __setClientSettingsForTests(previousSettings));
      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f2ec3ba1c 100644
+index 2ed4e087211d91566967532d9c0a6144a43e8256..0c5c9b94fc24a69a0a5d827b5f16073e174f6966 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -1,3 +1,8 @@
+@@ -1,3 +1,12 @@
 +import { usePriorityThreads } from "~/custom-ui/notifications";
 +import { Button as NotificationButton } from "./ui/button";
 +import { SharedTooltipTrigger as BellTooltip } from "./ui/shared-tooltip";
 +import { AccountLimits } from "~/custom-ui/AccountLimits";
++import {
++  ProjectIconWatcher,
++  triggerProjectAiIconGeneration,
++} from "~/custom-ui/project-icon-gen/ProjectIconWatcher";
 +import { TreeOptions, useWorkspacePreferences, useWorkspaceText } from "~/custom-ui/preferences";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
  import { msg, T, useGT, useMessages, plural, part } from "gt-react";
  import { m } from "../i18n/messages";
-@@ -79,7 +84,7 @@ import {
+@@ -79,7 +88,7 @@ import {
  } from "@t3tools/contracts";
  import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
  
@@ -1058,7 +1106,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
  import {
    memo,
    useEffect,
-@@ -469,6 +474,7 @@ function routeThreadOnly(
+@@ -469,6 +478,7 @@ function routeThreadOnly(
  
  // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
  function useSidebarThreads(input: {
@@ -1066,7 +1114,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
    readonly projectScopeKey: string | null;
    readonly scopedProjectKeys: ReadonlySet<string> | null;
    readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
-@@ -499,7 +505,9 @@ function useSidebarThreads(input: {
+@@ -499,7 +509,9 @@ function useSidebarThreads(input: {
    const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
    // Folders already separate the work, so boring mode has no Working shelf.
    const workingShelfEnabled =
@@ -1077,7 +1125,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
    const inboxReturnsVersion = useSyncExternalStore(
      inboxReturns.subscribe,
      inboxReturns.getSnapshot,
-@@ -552,6 +560,15 @@ function useSidebarThreads(input: {
+@@ -552,6 +564,15 @@ function useSidebarThreads(input: {
  
    const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
      partition;
@@ -1093,7 +1141,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
    // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
    const olderSettledShelf = useOlderSettledShelf({
      scopes: resolveOlderSettledScopes({
-@@ -585,7 +602,7 @@ function useSidebarThreads(input: {
+@@ -585,7 +606,7 @@ function useSidebarThreads(input: {
    const projectFolders =
      folderGroups === null
        ? null
@@ -1102,7 +1150,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
            const collapsed = !resolveProjectExpanded(
              projectExpandedById,
              sidebarFolderExpansionKeys(folder.group),
-@@ -610,9 +627,10 @@ function useSidebarThreads(input: {
+@@ -610,9 +631,10 @@ function useSidebarThreads(input: {
            };
          });
    const orderedThreads = [
@@ -1115,7 +1163,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
        : projectFolders.flatMap((folder) => folder.threads)),
      ...visibleWorkingThreads,
      ...visibleSnoozedThreads,
-@@ -630,6 +648,9 @@ function useSidebarThreads(input: {
+@@ -630,6 +652,9 @@ function useSidebarThreads(input: {
    }
    return {
      ...partition,
@@ -1125,7 +1173,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
      threads,
      searchableThreads: [
        ...pinnedThreads,
-@@ -966,7 +987,34 @@ function readRouteThreadKey(router: AnyRouter): string | null {
+@@ -966,7 +991,34 @@ function readRouteThreadKey(router: AnyRouter): string | null {
    return ref === null ? null : scopedThreadKey(ref);
  }
  
@@ -1161,7 +1209,27 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
    const gt = useGT();
    const messages = useMessages();
    const {
-@@ -1346,6 +1394,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1319,6 +1371,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                       : { id: "pin", label: gt`Pin project`, icon: "pin" },
+                   ]
+                 : []),
++              ...(enhancements
++                ? [{ id: "generate-ai-icon", label: uiText.generateAiIcon, icon: "sparkles" }]
++                : []),
+               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
+             ],
+             position,
+@@ -1337,6 +1392,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           case "unpin":
+             setProjectGroupPinned(group, clicked.value === "pin");
+             return;
++          case "generate-ai-icon":
++            void triggerProjectAiIconGeneration(group);
++            return;
+           case "project-settings":
+             openProjectSettings(group);
+             return;
+@@ -1346,6 +1404,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    );
  
    const {
@@ -1169,7 +1237,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
      pinnedThreads,
      draggableThreadKeys,
      activeThreads,
-@@ -1381,6 +1430,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1381,6 +1440,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      pinnedKeysById,
      activeKeysById,
    } = useSidebarThreads({
@@ -1177,7 +1245,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
      projectScopeKey,
      scopedProjectKeys,
      serverConfigs,
-@@ -2262,6 +2312,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -2262,6 +2322,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    const canShowEmptyState =
      !isSearchingThreads &&
      !hasProjectFolders &&
@@ -1185,7 +1253,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
      pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
        0 &&
      (settledCount === 0 || scopedProjectGroups.length > 0);
-@@ -2312,6 +2363,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -2312,6 +2373,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
      if (
        !hasProjectFolders &&
@@ -1193,7 +1261,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
        pinnedThreads.length +
          activeThreads.length +
          workingThreads.length +
-@@ -2378,6 +2430,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -2378,6 +2440,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    // Only order, section, or draft changes need layout reads and motion.
    const listMotionLayoutKey = [
      sidebarListItemsKey,
@@ -1201,7 +1269,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
      projectFolders
        ?.map(
          (folder) =>
-@@ -3503,7 +3556,38 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3503,7 +3566,38 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
    return (
      <SidebarFolderDrop>
@@ -1241,7 +1309,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
        <SidebarContent
          ref={sidebarContentRef}
          className="min-h-full"
-@@ -3747,6 +3831,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3747,6 +3841,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            sortableId={threadKey}
                            contextDrag={isContextDrag}
                            sortableDisabled={
@@ -1249,7 +1317,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
                              renamingThreadKey === threadKey ||
                              !draggableThreadKeys.has(threadKey) ||
                              optimisticDrop !== null
-@@ -3869,6 +3954,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3869,6 +3964,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                          onDraftContextMenu={handleDraftContextMenu}
                        />,
                      ];
@@ -1280,7 +1348,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
                      for (const item of sidebarListItems) {
                        if (item.kind === "group") {
                          const outline = groupOutlines.get(item.key);
-@@ -4168,7 +4277,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4168,7 +4287,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            ) : null}
          </SidebarGroup>
        </SidebarContent>
@@ -1291,6 +1359,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f
 +      >
 +        {(usageBar) => <SidebarChromeFooter usageBar={usageBar} />}
 +      </AccountLimits>
++      <ProjectIconWatcher />
      </SidebarFolderDrop>
    );
  }
@@ -2069,6 +2138,41 @@ index 9aa7f8124a7f7883321d41bd5f09b0ba103b441d..ae3dfd9fd82a00c2c6d46471f645243b
              </h1>
              <p className="mt-2.5 text-sm text-muted-foreground [@media(max-height:30rem)]:mt-1.5">
                <T>Sign in below for the best experience</T>
+diff --git a/apps/web/src/components/settings/ProjectSettingsPanel.tsx b/apps/web/src/components/settings/ProjectSettingsPanel.tsx
+index bce7d0c707770c95cfeb057b687fde7b15652c54..e20fa92a886d5b7a3e38fc29464805aa67d26433 100644
+--- a/apps/web/src/components/settings/ProjectSettingsPanel.tsx
++++ b/apps/web/src/components/settings/ProjectSettingsPanel.tsx
+@@ -37,6 +37,7 @@ import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environmen
+ import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
+ import { refreshProjectFaviconUrl } from "../../state/assets";
+ import { projectEnvironment } from "../../state/projects";
++import { ProjectAiIconActions } from "~/custom-ui/project-icon-gen/ProjectAiIconActions";
+ import { ProjectFavicon } from "../ProjectFavicon";
+ import { Alert, AlertDescription } from "../ui/alert";
+ import { Button } from "../ui/button";
+@@ -622,7 +623,7 @@ function ProjectDetail({
+               ) : null
+             }
+             control={
+-              <div className="flex items-center gap-2">
++              <div className="flex flex-wrap items-center gap-2">
+                 <ProjectFavicon project={group} className="size-6" />
+                 <Button
+                   size="sm"
+@@ -644,6 +645,13 @@ function ProjectDetail({
+                 >
+                   <T>Choose file</T>
+                 </Button>
++                <ProjectAiIconActions
++                  projectGroup={group}
++                  disabled={isSavingFavicon || !canEditGroup}
++                  onClearBuiltInIcon={() =>
++                    void setProjectIcon({ faviconPath: null, projectIcon: null })
++                  }
++                />
+               </div>
+             }
+           />
 diff --git a/apps/web/src/components/settings/SettingsScopeSentence.tsx b/apps/web/src/components/settings/SettingsScopeSentence.tsx
 index fa258c20b7acfdee1feba21c1769904f854a2d35..9ad2cbe60edfa8137c0abe03c1a5369970d4667f 100644
 --- a/apps/web/src/components/settings/SettingsScopeSentence.tsx
@@ -2721,6 +2825,46 @@ index 0000000000000000000000000000000000000000..100407e9966ec4f088e715c96826930b
 +export const Route = createFileRoute("/_chat/settings/enhancements")({
 +  component: WorkspaceSettings,
 +});
+diff --git a/apps/web/src/state/projects.ts b/apps/web/src/state/projects.ts
+index 816ac88b8d0fc9daa8eb78c9912c2635c398c792..cc99fa6376d78d6c92ad2e1c8294b9cd26c921df 100644
+--- a/apps/web/src/state/projects.ts
++++ b/apps/web/src/state/projects.ts
+@@ -3,6 +3,7 @@ import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/pro
+ import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
+ import { WS_METHODS } from "@t3tools/contracts";
+ 
++import { markProjectCreated } from "~/custom-ui/project-icon-gen/store";
+ import { environmentCatalog } from "../connection/catalog";
+ import { connectionAtomRuntime } from "../connection/runtime";
+ import { environmentShell, environmentSnapshotAtom, expectsPrimaryEnvironment } from "./shell";
+@@ -18,6 +19,7 @@ export const environmentProjects = createEnvironmentProjectAtoms({
+ });
+ export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
+   projectAtom: environmentProjects.projectAtom,
++  onProjectCreated: markProjectCreated,
+ });
+ export const projectContentSearch = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+   label: "environment-data:projects:search-contents",
+diff --git a/apps/web/src/state/threads.ts b/apps/web/src/state/threads.ts
+index 512759e20b66a98b12f9750104026f4102caeaa0..64194e59cc5a62e5118e9c5d8c752368db08abe9 100644
+--- a/apps/web/src/state/threads.ts
++++ b/apps/web/src/state/threads.ts
+@@ -19,6 +19,7 @@ import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3too
+ import * as Option from "effect/Option";
+ import { AsyncResult, Atom } from "effect/reactivity";
+ 
++import { isInternalIconGenThread } from "~/custom-ui/project-icon-gen/store";
+ import { environmentCatalog } from "../connection/catalog";
+ import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
+ import { connectionAtomRuntime } from "../connection/runtime";
+@@ -53,6 +54,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
+   threadFamilyAtom: threadFamilies.familyAtom,
+   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
+   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
++  isThreadHidden: isInternalIconGenThread,
+ });
+ export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
+   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
 index 2bc58befd2fc939707d170aa80424b9c4c316dd7..7a69e610f1e33b6c3c101e04b1a81526865c27a1 100644
 --- a/apps/web/src/threadPopoutStore.ts
@@ -2817,6 +2961,98 @@ index 4ebff8349d55160ef31c4be31be07416fc7ef147..29cfbffa85b6b0ef0b811f4dfa243ba2
        devCompressionPlugin(),
        desktopFrontendPlugin(),
        chunkCycleGuardPlugin(),
+diff --git a/packages/client-runtime/src/state/projectCommands.ts b/packages/client-runtime/src/state/projectCommands.ts
+index e032efba2ad1d42cfa36b409198dbe73fdc07cba..0b479f6aded83105d38416b278a2ad5b63431da0 100644
+--- a/packages/client-runtime/src/state/projectCommands.ts
++++ b/packages/client-runtime/src/state/projectCommands.ts
+@@ -28,7 +28,12 @@ import {
+   createEnvironmentRpcCommand,
+   createEnvironmentRpcQueryAtomFamily,
+ } from "./runtime.ts";
+-import { createProject, deleteProject, updateProject } from "../operations/commands.ts";
++import {
++  type CreateProjectInput,
++  createProject,
++  deleteProject,
++  updateProject,
++} from "../operations/commands.ts";
+ import type { EnvironmentRegistry } from "../connection/registry.ts";
+ import { createFileMetadataAtoms } from "./fileMetadata.ts";
+ import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
+@@ -92,6 +97,11 @@ export function createProjectEnvironmentAtoms<R, E>(
+   runtime: Atom.AtomRuntime<EnvironmentRegistry | SecureRandom.SecureRandom | R, E>,
+   options: {
+     readonly projectAtom: (ref: ScopedProjectRef) => Atom.Atom<EnvironmentProject | null>;
++    readonly onProjectCreated?: (input: {
++      readonly projectId: string;
++      readonly title: string;
++      readonly workspaceRoot: string;
++    }) => void;
+   },
+ ) {
+   const fileMetadata = createFileMetadataAtoms(runtime);
+@@ -179,7 +189,10 @@ export function createProjectEnvironmentAtoms<R, E>(
+       optimisticFileFamily(optimisticProjectFileKey(target)),
+     create: createEnvironmentCommand(runtime, {
+       label: "environment-data:commands:project:create",
+-      execute: createProject,
++      execute: (input: CreateProjectInput) =>
++        createProject(input).pipe(
++          Effect.tap(() => Effect.sync(() => options.onProjectCreated?.(input))),
++        ),
+       scheduler: projectScheduler,
+       concurrency: projectConcurrency,
+     }),
+diff --git a/packages/client-runtime/src/state/threadShell.ts b/packages/client-runtime/src/state/threadShell.ts
+index 0fec07bf5ef3fbd173bd4af6f79b636406361c2f..da493dfb8bb9055a067cf9f7e7c19dde4174df87 100644
+--- a/packages/client-runtime/src/state/threadShell.ts
++++ b/packages/client-runtime/src/state/threadShell.ts
+@@ -417,6 +417,8 @@ export function createEnvironmentThreadShellAtoms(input: {
+   ) => Atom.Atom<ReadonlyArray<string> | null>;
+   /** The environment's Thread groups setting. While off, its threads read as having no group. */
+   readonly threadGroupsEnabledAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
++  /** Optional predicate for internal threads hidden from UI lists (still kept in raw threadShellsAtom). */
++  readonly isThreadHidden?: (thread: Pick<OrchestrationV2ThreadShell, "id" | "title">) => boolean;
+ }) {
+   // Point reads and aggregate lists share values without keeping an atom alive
+   // for every listed thread. Replaced source objects can be collected.
+@@ -853,7 +855,7 @@ export function createEnvironmentThreadShellAtoms(input: {
+           }
+           seen.add(key);
+           const thread = threads.get(ref.threadId);
+-          if (thread !== undefined) {
++          if (thread !== undefined && input.isThreadHidden?.(thread) !== true) {
+             next.push(
+               scopedThread(ref.environmentId, thread, subagentRequests, connectionPhase, remote),
+             );
+@@ -995,8 +997,9 @@ export function createEnvironmentThreadShellAtoms(input: {
+     const threads = get(threadShellsAtom);
+     const hidden = get(hiddenThreadKeysAtom);
+     const movedCopies = get(movedCopyKeysAtom);
+-    if (hidden.size === 0 && movedCopies.size === 0) return threads;
++    if (hidden.size === 0 && movedCopies.size === 0 && !input.isThreadHidden) return threads;
+     const next = threads.filter((thread) => {
++      if (input.isThreadHidden?.(thread) === true) return false;
+       const key = threadKey({ environmentId: thread.environmentId, threadId: thread.id });
+       return !hidden.has(key) && !movedCopies.has(key);
+     });
+@@ -1015,7 +1018,7 @@ export function createEnvironmentThreadShellAtoms(input: {
+     for (const ref of get(threadRefsAtom)) {
+       if (hidden.has(threadKey(ref)) || movedCopies.has(threadKey(ref))) continue;
+       const shell = get(quietThreadShellAtomFamily(threadKey(ref)));
+-      if (shell !== null) next.push(shell);
++      if (shell !== null && input.isThreadHidden?.(shell) !== true) next.push(shell);
+     }
+     if (arrayElementsEqual(previousQuietThreadShells, next)) return previousQuietThreadShells;
+     previousQuietThreadShells = next;
+@@ -1065,6 +1068,7 @@ export function createEnvironmentThreadShellAtoms(input: {
+       for (const thread of get(environmentThreadsAtom(environmentId))) {
+         if (
+           thread.archivedAt !== null ||
++          input.isThreadHidden?.(thread) === true ||
+           isShownUnderParent({ environmentId, threadId: thread.id }, thread.lineage, underParent) ||
+           (hidden.size > 0 && hidden.has(threadKey({ environmentId, threadId: thread.id }))) ||
+           (liveDestinationCopies.size > 0 &&
 diff --git a/packages/client-runtime/src/state/threadSubagents.ts b/packages/client-runtime/src/state/threadSubagents.ts
 index a1f228c7a8ac3f5c9d8fa58da18cdc9a701568a3..b26275b91c95bb448b188bbb03bbd3d5566b2f44 100644
 --- a/packages/client-runtime/src/state/threadSubagents.ts

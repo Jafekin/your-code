@@ -20,6 +20,7 @@ Your Code is an unofficial custom frontend for T3 Code. It is not affiliated wit
 - **会话管理**　通知排序优先展示待查看和运行中的会话。侧聊、子任务从会话卡片展开，可区分运行中和完成待查看。
 - **输入框**　悬停查看上下文用量，直接操作环境、工作树、分支和权限控件。
 - **引用和批注**　主对话与侧聊互相引用，可复制侧聊链接。在自包含 HTML 报告中选择文字即可引用，支持回跳。
+- **AI 项目图标**　新建项目自动生成方形图标，默认零 Key 复用已登录 Codex（支持跨环境容错与直连 OpenAI / Gemini API），保存在本地 IndexedDB，不改动项目仓库文件。
 
 ## Quick start
 
