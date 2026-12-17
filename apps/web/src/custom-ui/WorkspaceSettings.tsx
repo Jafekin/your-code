@@ -1,3 +1,4 @@
+import { UsageSourceSettings } from "./UsageSourceSettings";
 import {
   SettingsPageContainer,
   SettingsSection,
@@ -28,7 +29,9 @@ export function WorkspaceSettings() {
     ? window.desktopBridge.restoreBundledFrontend
     : undefined;
   const toggle = (
-    key: Exclude<keyof typeof defaults, "usageLayout">,
+    key: {
+      [K in keyof typeof defaults]: (typeof defaults)[K] extends boolean ? K : never;
+    }[keyof typeof defaults],
     description?: string,
     off = false,
   ) => (
@@ -73,6 +76,7 @@ export function WorkspaceSettings() {
         {toggle("context")}
       </SettingsSection>
       <SettingsSection title={copy.quota}>
+        <UsageSourceSettings />
         {toggle("limits")}
         {toggle("limitsBar", copy.barHint)}
         {toggle("inlineBar", copy.inlineHint, !prefs.limitsBar)}

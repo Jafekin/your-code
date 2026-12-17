@@ -1,7 +1,9 @@
+import { UsageEnvironmentMenu } from "./UsageSourceSettings";
+import { byAgentOrder, selectUsageEnvironments } from "./usageSelection";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
-import type { ScopedThreadRef, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ServerProviderUsageWindow } from "@t3tools/contracts";
 import {
   collectLimitAccounts,
   collectLimitPools,
@@ -36,19 +38,14 @@ import { UsageBar, averageReadings, displayReading, type LimitChip } from "./Usa
 
 type LimitsProps = {
   current: ScopedThreadRef | null;
+  fallbackEnvironmentId: EnvironmentId | null;
   children: (usageBar: ReactNode) => ReactNode;
 };
-export function AccountLimits({ current, children }: LimitsProps) {
+export function AccountLimits({ current, fallbackEnvironmentId, children }: LimitsProps) {
   const [prefs] = useWorkspacePreferences();
   if (!prefs.enabled || !(prefs.limits || prefs.limitsBar)) return children(null);
   return (
-    <LimitsPanel
-      current={current}
-      average={prefs.averageLimits}
-      panel={prefs.limits}
-      bar={prefs.limitsBar}
-      inline={prefs.inlineBar}
-    >
+    <LimitsPanel current={current} fallbackEnvironmentId={fallbackEnvironmentId} prefs={prefs}>
       {children}
     </LimitsPanel>
   );
@@ -56,16 +53,20 @@ export function AccountLimits({ current, children }: LimitsProps) {
 
 function LimitsPanel({
   current,
-  average,
-  panel,
-  bar,
-  inline,
+  fallbackEnvironmentId,
+  prefs,
   children,
-}: LimitsProps & { average: boolean; panel: boolean; bar: boolean; inline: boolean }) {
+}: LimitsProps & { prefs: ReturnType<typeof useWorkspacePreferences>[0] }) {
+  const { averageLimits: average, limits: panel, limitsBar: bar, inlineBar: inline } = prefs;
   const [popup, setPopup] = useState(false);
   const copy = useWorkspaceText();
   const m = useMessages();
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const all = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const presentations = selectUsageEnvironments(
+    all,
+    current?.environmentId ?? fallbackEnvironmentId,
+    prefs,
+  );
   const shell = useQuietThreadShell(current);
   const showUsed = useClientSettings((s) => s.usageLimitsShowUsed);
   const now = Date.parse(useNowMinute() + ":00Z");
@@ -129,6 +130,7 @@ function LimitsPanel({
       ([a], [b]) => Number(b === current?.environmentId) - Number(a === current?.environmentId),
     ),
   );
+  const rank = byAgentOrder(prefs.usageOrder);
   const accounts = collectLimitAccounts(ordered);
   const byDriver = new Map<string, number[]>();
   const indices = accounts.map((a, i) => {
@@ -283,30 +285,34 @@ function LimitsPanel({
     });
     rows.push(accountRow(account, i));
   });
-  for (const item of missing)
-    chips.push({ key: item.key, driver: item.driver, name: item.label, readings: [] });
+  for (const a of missing) {
+    chips.push({ key: a.key, driver: a.driver, name: a.label, readings: [] });
+    rows.push(
+      <SharedTooltipTrigger
+        key={a.key}
+        label={a.notice}
+        side="right"
+        render={
+          <button
+            type="button"
+            onClick={showDetails}
+            className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-2xs hover:bg-accent"
+          />
+        }
+      >
+        <span className="truncate">{a.label}</span>
+        <span className="shrink-0 text-muted-foreground">
+          {a.access ? copy.access : copy.unavailable}
+        </span>
+      </SharedTooltipTrigger>,
+    );
+  }
+  const entries = chips
+    .map((chip, i) => ({ chip, row: rows[i] }))
+    .sort((a, b) => rank(a.chip.driver, b.chip.driver));
   const list = (
     <>
-      {rows}
-      {missing.map((a) => (
-        <SharedTooltipTrigger
-          key={a.key}
-          label={a.notice}
-          side="right"
-          render={
-            <button
-              type="button"
-              onClick={showDetails}
-              className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-2xs hover:bg-accent"
-            />
-          }
-        >
-          <span className="truncate">{a.label}</span>
-          <span className="shrink-0 text-muted-foreground">
-            {a.access ? copy.access : copy.unavailable}
-          </span>
-        </SharedTooltipTrigger>
-      ))}
+      {entries.map((entry) => entry.row)}
       {!accounts.length && !missing.length && (
         <Button size="xs" variant="ghost" className="w-full justify-start" onClick={showDetails}>
           {copy.noData}
@@ -329,7 +335,7 @@ function LimitsPanel({
     <UsageBar
       now={now}
       inline={inline}
-      chips={chips}
+      chips={entries.map((entry) => entry.chip)}
       showUsed={showUsed}
       opened={popup}
       setOpened={setPopup}
@@ -338,7 +344,8 @@ function LimitsPanel({
       refresh={() => void refreshAll()}
     >
       <div className="mb-1 flex items-center justify-between border-b border-border pb-1 ps-2 text-xs font-medium">
-        {summary}
+        <span className="shrink-0">{summary}</span>
+        <UsageEnvironmentMenu compact />
         {inline && (
           <Button
             size="icon-xs"

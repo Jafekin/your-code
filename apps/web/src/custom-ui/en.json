@@ -80,5 +80,17 @@
   "session": "Session",
   "nextReset": "Next reset",
   "copyHint": "Paste into another thread or side chat to reference this conversation.",
-  "composerHint": "For existing threads, turn on Composer context in Appearance → Advanced."
+  "composerHint": "For existing threads, turn on Composer context in Appearance → Advanced.",
+  "source": "Usage sources",
+  "sourceHint": "Select one or more machines. Only selected environments are included and refreshed. Follow uses the primary environment when no thread is open.",
+  "allEnvs": "All environments",
+  "currentEnv": "Follow current thread",
+  "selectedEnvs": "Selected environments",
+  "unavailableEnv": "Unavailable environment",
+  "usageOrder": "Agent display order",
+  "orderHint": "Top to bottom sets left to right. Earlier agents stay visible longer. Accounts move with their agent.",
+  "earlier": "Move earlier",
+  "later": "Move later",
+  "restoreOrder": "Reset order",
+  "noAgents": "No agents available to sort"
 }

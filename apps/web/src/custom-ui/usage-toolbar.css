@@ -1,0 +1,16 @@
+/* Let the navigation and update buttons share spare room with the quota strip.
+   Their hit areas meet at the edges, never overlap, and stay at least 24px at 16px/rem. */
+[data-usage-toolbar] {
+  column-gap: 0;
+}
+
+[data-usage-toolbar] > [data-toolbar-icon] {
+  display: flex;
+  flex: 1 0 1.5rem;
+  max-width: 2.25rem;
+  justify-content: center;
+}
+
+[data-usage-toolbar] > [data-toolbar-icon] > button {
+  width: 100%;
+}

@@ -80,5 +80,17 @@
   "session": "周期",
   "nextReset": "下次重置",
   "copyHint": "粘贴到其他会话或侧聊即可引用。",
-  "composerHint": "已开始的会话需在「外观 → 高级」中开启「输入框上下文」。"
+  "composerHint": "已开始的会话需在「外观 → 高级」中开启「输入框上下文」。",
+  "source": "额度来源",
+  "sourceHint": "可选择一台或多台机器。只统计并刷新所选环境，跟随模式在没有会话时使用主环境。",
+  "allEnvs": "全部环境",
+  "currentEnv": "跟随当前会话",
+  "selectedEnvs": "已选环境",
+  "unavailableEnv": "环境不可用",
+  "usageOrder": "Agent 显示顺序",
+  "orderHint": "从上到下对应底栏从左到右。空间不足时优先保留靠前的 Agent，同一 Agent 的账户一起移动。",
+  "earlier": "向前移动",
+  "later": "向后移动",
+  "restoreOrder": "恢复默认顺序",
+  "noAgents": "暂无可排序的 Agent"
 }

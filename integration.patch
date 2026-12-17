@@ -1,5 +1,66 @@
+diff --git a/apps/web/src/components/BranchToolbar.tsx b/apps/web/src/components/BranchToolbar.tsx
+index bb326051109e4814bdfa389758b4b79b0177f2f9..6781fe01b8ae8fc2c7bfbc2b6090f915caf1ecef 100644
+--- a/apps/web/src/components/BranchToolbar.tsx
++++ b/apps/web/src/components/BranchToolbar.tsx
+@@ -101,6 +101,7 @@ export interface BranchToolbarHandle {
+ }
+ 
+ interface BranchToolbarProps {
++  inline?: boolean;
+   layout?: "composer" | "panel";
+   panelSection?: "all" | "workspace" | "branch";
+   forceNewWorktree?: boolean;
+@@ -684,6 +685,7 @@ function useLabelsOverflow(): readonly [
+ }
+ 
+ export const BranchToolbar = memo(function BranchToolbar({
++  inline = false,
+   layout = "composer",
+   panelSection = "all",
+   forceNewWorktree = false,
+@@ -842,6 +844,7 @@ export const BranchToolbar = memo(function BranchToolbar({
+ 
+   return (
+     <ComposerSurface.ContextStrip
++      inline={inline}
+       ref={attachStrip}
+       data-compact={labelsOverflow ? "" : undefined}
+       className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
+@@ -876,7 +879,7 @@ export const BranchToolbar = memo(function BranchToolbar({
+           className={cn(
+             "min-h-7 min-w-10 items-center gap-1 sm:min-h-6",
+             showGitControls ? "hidden @xl/composer-surface:flex" : "flex",
+-            "flex-1",
++            inline ? "flex-initial" : "flex-1",
+           )}
+         >
+           {showEnvironmentIndicator && availableEnvironments && (
+@@ -924,7 +927,10 @@ export const BranchToolbar = memo(function BranchToolbar({
+       {!showGitControls ? null : !showBranchControls ? (
+         startsNewWorktree ? (
+           <span
+-            className="min-w-0 flex-initial truncate px-1.75 @xl/composer-surface:ml-auto"
++            className={cn(
++              "min-w-0 flex-initial truncate px-1.75",
++              !inline && "@xl/composer-surface:ml-auto",
++            )}
+             data-composer-context-control
+           >
+             {plainProjectBaseBranch === ""
+@@ -938,7 +944,10 @@ export const BranchToolbar = memo(function BranchToolbar({
+         <BranchToolbarBranchSelector
+           forceNewWorktree={forceNewWorktree}
+           ref={branchSelectorRef}
+-          className="min-w-0 flex-initial justify-end @xl/composer-surface:ml-auto"
++          className={cn(
++            "min-w-0 flex-initial justify-end",
++            !inline && "@xl/composer-surface:ml-auto",
++          )}
+           environmentId={environmentId}
+           threadId={threadId}
+           {...(draftId ? { draftId } : {})}
 diff --git a/apps/web/src/components/ChatView.browser.test.tsx b/apps/web/src/components/ChatView.browser.test.tsx
-index c7a76338040dbb82b934eadc26a791c8c4f914d2..54eb21ae986bd9fb9bbce8a03a78a49271413b89 100644
+index c7a76338040dbb82b934eadc26a791c8c4f914d2..382492e8b172334f2c6d53db063954a078664540 100644
 --- a/apps/web/src/components/ChatView.browser.test.tsx
 +++ b/apps/web/src/components/ChatView.browser.test.tsx
 @@ -3,12 +3,14 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
@@ -17,15 +78,16 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..54eb21ae986bd9fb9bbce8a03a78a492
  import { AppRoot } from "~/AppRoot";
  // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
  // takes 6-11s; importing it here keeps that out of the test's timeout.
-@@ -21,6 +23,7 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
+@@ -21,6 +23,8 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
  import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
  import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
  import {
++  CLAUDE_PROVIDER,
 +  CODEX_PROVIDER,
    ENVIRONMENT_ID,
    PROJECT_ID,
    answerRpc,
-@@ -93,6 +96,180 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
+@@ -93,6 +97,200 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
  });
  
@@ -92,6 +154,10 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..54eb21ae986bd9fb9bbce8a03a78a492
 +        account("codex", "first@example.invalid", 27),
 +        account("work", "second@example.invalid", 66),
 +        account("mirror", "first@example.invalid", 27),
++        {
++          ...CLAUDE_PROVIDER,
++          usageLimits: { checkedAt: CODEX_PROVIDER.checkedAt, needsUsageAccess: true, windows: [] },
++        },
 +      ],
 +    },
 +  );
@@ -120,6 +186,10 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..54eb21ae986bd9fb9bbce8a03a78a492
 +  expect(
 +    document.querySelector("[data-workspace-inline-context] [data-slot=composer-context-strip]"),
 +  ).toBeTruthy();
++  const contextStrip = document.querySelector(
++    "[data-workspace-inline-context] [data-slot=composer-context-strip]",
++  )!;
++  expect(contextStrip.classList.contains("surface-glass")).toBe(false);
 +  const tasks = page.elementLocator(document.querySelector<HTMLElement>("[data-workspace-tasks]")!);
 +  await tasks.getByRole("button", { name: "Agents 3" }).click();
 +  const menu = () => document.querySelector("[data-task-menu]");
@@ -170,6 +240,18 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..54eb21ae986bd9fb9bbce8a03a78a492
 +    await router.navigate({ to: "/settings/enhancements" });
 +  });
 +  await expect.element(page.getByText(UI_VERSION, { exact: true })).toBeInTheDocument();
++  const chipOrder = () =>
++    Array.from(
++      bar.querySelectorAll<HTMLElement>("[data-usage-driver]"),
++      (node) => node.dataset.usageDriver,
++    );
++  const earlier = page.getByRole("button", { name: /Move earlier .*Claude/ });
++  (earlier.element() as HTMLElement).focus();
++  await userEvent.keyboard("{Enter}");
++  expect(chipOrder()).toEqual(["claudeAgent", "codex", "codex"]);
++  (page.getByRole("button", { name: "Reset order", exact: true }).element() as HTMLElement).focus();
++  await userEvent.keyboard("{Enter}");
++  expect(chipOrder()).toEqual(["codex", "codex", "claudeAgent"]);
 +  const master = page.getByRole("switch", { name: "Enable frontend enhancements" });
 +  // The unstyled test harness gives an empty switch no hit area. Use its keyboard interaction.
 +  await expect.element(master).toBeInTheDocument();
@@ -219,7 +301,7 @@ index 9b1d19e5d5b2175ca0e53e62770e7fd22e543c02..ace3a40d62c4abf7fd8c7046978294b8
    await expect.element(compactAndSend).toBeVisible();
  
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd35275a04f 100644
+index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..136717336e82a4dccb1f4313f8765468fbda9ae7 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
 @@ -1,3 +1,4 @@
@@ -235,7 +317,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
    const isMobileViewport = useMediaQuery("max-sm");
    // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
    const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
-@@ -3986,6 +3988,71 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3986,6 +3988,73 @@ export default function ChatView(props: ChatViewProps) {
    } = activeThread;
    const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
  
@@ -244,6 +326,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
 +  const contextControls = showComposerContextStrip && (
 +    <div className="pointer-events-auto">
 +      <BranchToolbar
++        inline={insideComposer}
 +        forceNewWorktree={multipleModelSelections !== null}
 +        ref={branchToolbarRef}
 +        environmentId={activeThread.environmentId}
@@ -285,6 +368,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
 +          : {
 +              trailing: (
 +                <ComposerContextPermissions
++                  inline={insideComposer}
 +                  environmentId={environmentId}
 +                  runtimeMode={runtimeMode}
 +                  supportedRuntimeModes={draftSupportedRuntimeModes(
@@ -307,7 +391,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
    const content = (
      <div
        ref={setWorkspaceLayoutElement}
-@@ -4287,7 +4354,9 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4287,7 +4356,9 @@ export default function ChatView(props: ChatViewProps) {
                    >
                      <ChildThreadApprovals threadRef={activeThreadRef} />
                      <div className="relative">
@@ -318,7 +402,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
                          <ComposerSurface.Host
                            inert={queuedRunEdit.isSaving}
                            aria-busy={queuedRunEdit.isSaving}
-@@ -4319,6 +4388,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4319,6 +4390,7 @@ export default function ChatView(props: ChatViewProps) {
                              ) : null}
                              {!composerMounted ? null : (
                                <ChatComposer
@@ -326,7 +410,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
                                  canOperateThread={canOperateThread}
                                  reportedModelSelection={reportedModelSelection}
                                  multipleModelSelections={multipleModelSelections}
-@@ -4385,6 +4455,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4385,6 +4457,7 @@ export default function ChatView(props: ChatViewProps) {
                                      ? EMPTY_COMPOSER_BANNER_ITEMS
                                      : composerBannerItems
                                  }
@@ -334,7 +418,7 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
                                  resumeCompactionTokens={resumeCompactionTokens}
                                  keepFullHistory={keepFullHistory}
                                  onToggleKeepFullHistory={toggleKeepFullHistoryStable}
-@@ -4497,72 +4568,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4497,72 +4570,7 @@ export default function ChatView(props: ChatViewProps) {
                              data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
                              className="relative z-0"
                            >
@@ -408,6 +492,27 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd3
                            </div>
                          </div>
                        </ComposerSurface.Shell>
+diff --git a/apps/web/src/components/ComposerContextPermissions.tsx b/apps/web/src/components/ComposerContextPermissions.tsx
+index b15da4218ff5f731a54fc24b8572c883d389ad4d..3400f1157b760e757d7d3f8885e15d7a96e85f4d 100644
+--- a/apps/web/src/components/ComposerContextPermissions.tsx
++++ b/apps/web/src/components/ComposerContextPermissions.tsx
+@@ -26,6 +26,7 @@ import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
+ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+ 
+ export function ComposerContextPermissions(props: {
++  inline?: boolean;
+   environmentId: EnvironmentId | null;
+   runtimeMode: RuntimeMode;
+   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+@@ -63,7 +64,7 @@ export function ComposerContextPermissions(props: {
+             render={
+               <ComposerControl
+                 size="xs"
+-                className="ms-auto min-w-0 shrink-0"
++                className={props.inline ? "min-w-0 shrink-0" : "ms-auto min-w-0 shrink-0"}
+                 aria-label={gt`Permissions: ${{ label }}`}
+                 data-composer-context-control
+               />
 diff --git a/apps/web/src/components/Sidebar.browser.test.tsx b/apps/web/src/components/Sidebar.browser.test.tsx
 index 25f498b9c087a6705df0b114a0724797d872387d..a38e378c9059666acf02299aca24c08fd68e41fa 100644
 --- a/apps/web/src/components/Sidebar.browser.test.tsx
@@ -456,7 +561,7 @@ index 25f498b9c087a6705df0b114a0724797d872387d..a38e378c9059666acf02299aca24c08f
      stack.defer(() => __setClientSettingsForTests(previousSettings));
      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 2ed4e087211d91566967532d9c0a6144a43e8256..cb71a2882cc61b5b5e62c8b7a87e02a9e3e483b7 100644
+index 2ed4e087211d91566967532d9c0a6144a43e8256..9acc713fa442923bd56e2afd3468661f2ec3ba1c 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -1,3 +1,8 @@
@@ -699,19 +804,22 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..cb71a2882cc61b5b5e62c8b7a87e02a9
                      for (const item of sidebarListItems) {
                        if (item.kind === "group") {
                          const outline = groupOutlines.get(item.key);
-@@ -4168,7 +4277,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4168,7 +4277,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            ) : null}
          </SidebarGroup>
        </SidebarContent>
 -      <SidebarChromeFooter />
-+      <AccountLimits current={routeThreadRef}>
++      <AccountLimits
++        current={routeThreadRef}
++        fallbackEnvironmentId={routeDraftThread?.environmentId ?? primaryEnvironmentId}
++      >
 +        {(usageBar) => <SidebarChromeFooter usageBar={usageBar} />}
 +      </AccountLimits>
      </SidebarFolderDrop>
    );
  }
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 40a4e2526ca7a5c960740de87aef43942b55dff5..0ba437adb0ffc4177ef28a73c3c7369440d76b29 100644
+index 40a4e2526ca7a5c960740de87aef43942b55dff5..779c2d95e9a590535b3cb821f5469a4dd10873d0 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -1,3 +1,5 @@
@@ -729,15 +837,12 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..0ba437adb0ffc4177ef28a73c3c73694
    composerDraftTarget: ScopedThreadRef | DraftId;
    environmentId: EnvironmentId;
    canOperateThread: boolean;
-@@ -4902,13 +4906,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4902,13 +4906,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  )}
                >
                  {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
 +                {props.inlineContext && (
-+                  <div
-+                    data-workspace-inline-context=""
-+                    className="min-w-0 max-w-[48%] flex-auto **:data-[slot=composer-context-strip]:px-0 **:data-[slot=composer-context-strip]:pt-0 **:data-[slot=composer-context-strip]:bg-transparent"
-+                  >
++                  <div data-workspace-inline-context="" className="min-w-0 max-w-[48%] flex-auto">
 +                    {props.inlineContext}
 +                  </div>
 +                )}
@@ -755,7 +860,7 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..0ba437adb0ffc4177ef28a73c3c73694
                  >
                    <div
                      ref={attachExpandedComposerControls}
-@@ -4918,6 +4933,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4918,6 +4930,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                    >
                      {composerControls}
                    </div>
@@ -763,6 +868,32 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..0ba437adb0ffc4177ef28a73c3c73694
                    <ComposerFooterPrimaryActions
                      // Stop state belongs to one thread; the composer stays mounted across threads.
                      key={`${environmentId}:${activeThreadId ?? "new"}`}
+diff --git a/apps/web/src/components/chat/ComposerSurface.tsx b/apps/web/src/components/chat/ComposerSurface.tsx
+index 6a07e240b95561a6688bec54b6f2e0f00a0efe14..8cc8533bb85e540a01acc73a3b23413580666a51 100644
+--- a/apps/web/src/components/chat/ComposerSurface.tsx
++++ b/apps/web/src/components/chat/ComposerSurface.tsx
+@@ -62,13 +62,18 @@ export function composerMainSurfaceClassName(className?: string) {
+   );
+ }
+ 
+-/** A row under the card (environment, worktree, branch); page-coloured glass hides the timeline scrolling behind it. */
+-function ContextStrip({ className, ...props }: ComponentProps<"div">) {
++/** Only a detached row needs glass to hide the scrolling timeline behind it. */
++function ContextStrip({
++  inline = false,
++  className,
++  ...props
++}: ComponentProps<"div"> & { inline?: boolean }) {
+   return (
+     <div
+       data-slot="composer-context-strip"
+       className={cn(
+-        "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground",
++        "group/composer-context relative flex w-full items-center gap-2 overflow-x-clip text-muted-foreground",
++        !inline && "surface-glass px-2 pt-2",
+         className,
+       )}
+       {...props}
 diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
 index f4b8a1f37be99f0b2fcf8819a3c8fde4f4fde35f..bafab03fdf65b836480f059f7727788f32eabc67 100644
 --- a/apps/web/src/components/chat/SideThreadPane.tsx
@@ -1014,10 +1145,15 @@ index f0605f10dbdab288d760502ffee50ec20c82ed1d..049298b3a257e020fbdf00f557be86a0
    ["text-generation", "/settings/threads"],
    ["about", "/settings/about"],
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 41d7914bb71c2eb5b732a67e90bd247220f624b7..00ebafdc50b75a60c103e003f5717f5f78a8e7d4 100644
+index 41d7914bb71c2eb5b732a67e90bd247220f624b7..4095818bf0c3b97efa92fda77c0846184c00bbcc 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -47,7 +47,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -1,3 +1,4 @@
++import "~/custom-ui/usage-toolbar.css";
+ import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+ import type { ReactNode } from "react";
+ import { T, useGT } from "gt-react";
+@@ -47,7 +48,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    isElectron,
@@ -1027,7 +1163,7 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..00ebafdc50b75a60c103e003f5717f5f
    isElectron: boolean;
  }) {
    const stageLabel = useEnvironmentStageLabel();
-@@ -95,6 +97,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -95,6 +98,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
            </div>
          ) : null}
        </div>
@@ -1035,7 +1171,16 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..00ebafdc50b75a60c103e003f5717f5f
      </div>
    );
  });
-@@ -226,7 +229,11 @@ function SidebarUtilityItem({
+@@ -213,7 +217,7 @@ function SidebarUtilityItem({
+   onClick: () => void;
+ }) {
+   return (
+-    <SidebarMenuItem className="shrink-0">
++    <SidebarMenuItem data-toolbar-icon="" className="shrink-0">
+       <SharedTooltipTrigger
+         render={
+           <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+@@ -226,7 +230,11 @@ function SidebarUtilityItem({
    );
  }
  
@@ -1048,11 +1193,20 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..00ebafdc50b75a60c103e003f5717f5f
    const navigate = useNavigate();
    const navigateToMainApp = useNavigateToMainApp();
    const gt = useGT();
-@@ -311,13 +318,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+@@ -271,7 +279,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+   };
+ 
+   return (
+-    <SidebarMenu className="flex-row items-center">
++    <SidebarMenu data-usage-toolbar={usageBar ? "" : undefined} className="flex-row items-center">
+       {isOnUtilityPage ? (
+         <SidebarMenuItem className="min-w-0 flex-1">
+           <SidebarMenuButton onClick={handleBackClick}>
+@@ -311,13 +319,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
            ) : null}
          </>
        )}
-+      {usageBar && <SidebarMenuItem className="min-w-0 flex-1">{usageBar}</SidebarMenuItem>}
++      {usageBar && <SidebarMenuItem className="min-w-0 flex-auto">{usageBar}</SidebarMenuItem>}
        <SidebarThreadUndoNotice />
        <SidebarUpdatePill />
      </SidebarMenu>
@@ -1068,7 +1222,7 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..00ebafdc50b75a60c103e003f5717f5f
    return (
      <SidebarFooter>
        {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
-@@ -326,7 +338,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+@@ -326,7 +339,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
          <SidebarProviderUpdatePill />
          <SidebarUpdateArchitectureWarning />
        </div>
@@ -1175,6 +1329,19 @@ index 7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477..cd65a654781e38232b12c3ce576cf0a5
              </div>
            )}
            {metaLine}
+diff --git a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
+index bf95ddc2484ff00fb8da71ada3aa3ffa9a491888..8bd0599f559984b13b99fea6a96f4ab4116c1bf5 100644
+--- a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
++++ b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
+@@ -541,7 +541,7 @@ function SidebarUpdateControl() {
+       );
+ 
+       control = (
+-        <SidebarMenuItem className="ml-auto shrink-0">
++        <SidebarMenuItem data-toolbar-icon="" className="ml-auto shrink-0">
+           <Popover
+             handle={releaseNotesPopoverHandle}
+             open={releaseNotesOpen && showReleaseNotesPopover}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
 index d5695508aa8127c9c16b5abc2b54c3c17f72e22c..7354920ae141bdd936c47473b19ebbbecd5c808e 100644
 --- a/apps/web/src/i18n/translations/de.json

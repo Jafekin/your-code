@@ -102,48 +102,13 @@ export function UsageBar({
   const copy = useWorkspaceText();
 
   const [prefs] = useWorkspacePreferences();
-  const [width, setWidth] = useState(0);
-  const observe = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    return observeResize(node, ([entry]) => {
-      if (entry)
-        setWidth(
-          entry.contentRect.width /
-            parseFloat(getComputedStyle(node.ownerDocument.documentElement).fontSize),
-        );
-    });
-  };
-  const unit = showUsed ? copy.barUsed : copy.barLeft;
 
+  const unit = showUsed ? copy.barUsed : copy.barLeft;
   const wanted = prefs.usageLayout;
   const advanced = wanted === "monitor" || wanted === "windows";
-  const available = width > 0 ? width : 15;
-
-  const minimum = wanted === "monitor" ? 5.95 : wanted === "windows" ? 4.7 : 3.6;
-  const columns = Math.max(1, chips.length);
-  const keepDetails =
-    advanced && available < minimum * columns + 1.65 && available >= minimum * columns;
-  const showRefresh = !inline || (wanted !== "minimal" && !keepDetails && available >= 5.5);
-  const showUnit =
-    (!inline || wanted === "horizontal") && !advanced && wanted !== "minimal" && available >= 6.5;
-  const space = available - (showRefresh ? 1.25 : 0) - (showUnit ? 2.25 : 0) - 0.25;
-  const layout =
-    wanted === "auto" ? (chips.length * 3.75 <= space ? "horizontal" : "stack") : wanted;
-  const dense = layout === "monitor" && space < 7.75 * columns;
-  const column = layout === "monitor" && !dense ? 7.75 : minimum;
-  const compact = advanced && space < column;
-  const stacked = layout === "stack" || compact;
-  const slots = stacked ? Math.floor(space / 3.55) * 2 : Math.floor(space / column);
-  const capacity = space < 2.85 ? 0 : Math.max(1, compact && layout === "monitor" ? 1 : slots);
-  const overflow = chips.length > capacity;
-  const visibleCount =
-    overflow && capacity > 1 && (stacked || space - capacity * column < 1.5)
-      ? capacity - 1
-      : capacity;
-  const visible = chips.slice(0, visibleCount);
   const value = (chip: LimitChip, r: Reading | null) =>
     r ? displayReading(r.used, showUsed, chip.averaged === true) + "%" : "--";
-  const short = (r: Reading) => {
+  const short = (r: Reading, dense: boolean) => {
     if (r.kind === "session") {
       if (r.duration && r.duration % 60 === 0) return r.duration / 60 + "h";
       return /5\s*(h|小时)/i.test(r.label) ? "5h" : copy.session;
@@ -152,12 +117,85 @@ export function UsageBar({
     if (r.kind === "monthly") return copy.month;
     return r.label;
   };
-  const renderChip = (chip: LimitChip) => {
+
+  const readings = chips.map((chip) => {
     const highest = peak(chip.readings);
     const session = peak(chip.readings.filter((r) => r.kind === "session"));
     const weekly = peak(chip.readings.filter((r) => r.kind === "weekly"));
     const selected = [session, weekly].filter((r): r is Reading => r !== null);
     if (!selected.length && highest) selected.push(highest);
+
+    return { chip, highest, selected };
+  });
+  const windowValues = (chip: LimitChip, selected: Reading[], dense: boolean) => (
+    <span
+      className={cn(
+        "grid items-center gap-x-1.5 text-start text-3xs leading-3.5",
+        wanted === "monitor" && "grid-flow-col",
+        dense && "gap-x-0.5",
+      )}
+    >
+      {selected.map((r) => (
+        <span
+          key={r.id}
+          className={cn("block max-w-16 truncate whitespace-nowrap", dense && "max-w-10")}
+        >
+          <span className="text-muted-foreground">{short(r, dense)} </span>
+          {dense ? Math.round(showUsed ? r.used : 100 - r.used) + "%" : value(chip, r)}
+          {wanted === "monitor" && (
+            <span className="block text-muted-foreground">
+              {countdown(r.resetsAt, now).replace(" ", "")}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+  // Measure the real labels and percentages independently of the current fit.
+  // This also gives flexbox the preferred width before it allocates toolbar gaps.
+  const [sizes, setSizes] = useState({ available: 0, preferred: 0 });
+  const observe = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    const probe = node.querySelector<HTMLElement>("[data-usage-measure]")!;
+    return observeResize([node, probe], () => {
+      const rem = parseFloat(getComputedStyle(node.ownerDocument.documentElement).fontSize);
+      const available = node.getBoundingClientRect().width / rem - (inline ? 0 : 1);
+      const preferred = probe.getBoundingClientRect().width / rem;
+      setSizes((old) =>
+        old.available === available && old.preferred === preferred ? old : { available, preferred },
+      );
+    });
+  };
+  const available = sizes.available > 0 ? sizes.available : 15;
+  const extra = available - sizes.preferred;
+  // The inline popup has its own refresh action. Give the readings first claim on space.
+  const showRefresh = !inline || (wanted !== "minimal" && extra >= 1.75);
+  const showUnit =
+    (!inline || wanted === "horizontal") &&
+    !advanced &&
+    wanted !== "minimal" &&
+    available >= 6.5 &&
+    extra >= 4.25;
+  const space = available - (showRefresh ? 1.25 : 0) - (showUnit ? 2.25 : 0) - 0.25;
+  const full = sizes.preferred <= space + 0.25;
+  const layout = wanted === "auto" ? (full ? "horizontal" : "stack") : wanted;
+  const dense = wanted === "monitor" && !full;
+  const compact = advanced && !full && (!dense || space < 5.95 * chips.length);
+  const stacked = layout === "stack" || compact;
+  const slots = stacked ? Math.floor(space / 3.5) * 2 : Math.floor(space / 3.6);
+  const capacity =
+    space < 2.85 ? 0 : full || (dense && !compact) ? chips.length : Math.max(1, slots);
+  const overflow = chips.length > capacity;
+  const visibleCount = overflow && capacity > 1 ? capacity - 1 : capacity;
+  const visible = readings.slice(0, visibleCount);
+  // Both gaps grow continuously from 2px at the default font size.
+  const slack = Math.max(0, space + 0.25 - sizes.preferred);
+  const spread = full
+    ? Math.min(1, slack / Math.max(0.125, 0.125 * chips.length + 0.25 * (chips.length - 1)))
+    : 0;
+  const iconGap = 0.125 + 0.125 * spread + "rem";
+  const providerGap = 0.125 + 0.25 * spread + "rem";
+  const renderChip = ({ chip, highest, selected }: (typeof readings)[number]) => {
     const hint = (
       <div className="grid gap-1">
         <strong>
@@ -179,13 +217,12 @@ export function UsageBar({
         label={hint}
         render={
           <span
+            data-usage-driver={chip.driver}
             aria-label={[chip.name, highest?.label, unit, value(chip, highest)]
               .filter(Boolean)
               .join(" · ")}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1 text-sidebar-foreground",
-              dense && "gap-0.5",
-            )}
+            className="inline-flex shrink-0 items-center text-sidebar-foreground"
+            style={{ columnGap: iconGap }}
           />
         }
       >
@@ -196,29 +233,8 @@ export function UsageBar({
           iconClassName={dense ? "size-3" : "size-3.5"}
         />
         {advanced && !compact && selected.length ? (
-          <span
-            className={cn(
-              "grid items-center gap-x-1.5 text-start text-3xs leading-3.5",
-              layout === "monitor" && "grid-flow-col",
-              dense && "gap-x-0.5",
-            )}
-          >
-            {selected.map((r) => (
-              <span
-                key={r.id}
-                className={cn("block max-w-16 truncate whitespace-nowrap", dense && "max-w-10")}
-              >
-                <span className="text-muted-foreground">{short(r)} </span>
-                {dense ? Math.round(showUsed ? r.used : 100 - r.used) + "%" : value(chip, r)}
-                {layout === "monitor" && (
-                  <span className="block text-muted-foreground">
-                    {countdown(r.resetsAt, now).replace(" ", "")}
-                  </span>
-                )}
-              </span>
-            ))}
-          </span>
-        ) : compact && highest && layout === "monitor" ? (
+          windowValues(chip, selected, dense)
+        ) : compact && wanted === "monitor" && capacity === 1 && highest ? (
           <span className="grid text-start text-3xs leading-3.5">
             <span>{value(chip, highest)}</span>
             <span className="text-muted-foreground">
@@ -241,57 +257,85 @@ export function UsageBar({
       className={cn(
         "flex min-w-0 items-center text-2xs text-muted-foreground tabular-nums",
         inline
-          ? "h-8 justify-center"
+          ? "relative h-8 overflow-hidden"
           : cn(
               "shrink-0 border-t border-sidebar-border bg-sidebar px-2",
               advanced || stacked ? "h-9" : "h-6",
             ),
       )}
     >
-      <Popover open={opened} onOpenChange={setOpened}>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              className={cn(
-                "min-w-0 cursor-pointer items-center overflow-hidden rounded-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset",
-                stacked
-                  ? "grid max-h-8 grid-flow-col auto-cols-max gap-x-1 px-0.5 leading-4"
-                  : "flex max-h-8 items-center gap-1.5 px-0.5 whitespace-nowrap",
-                stacked && capacity > 1 && visible.length + (overflow ? 1 : 0) > 1 && "grid-rows-2",
-              )}
-            />
-          }
+      <div
+        aria-hidden="true"
+        inert
+        className={cn(
+          "invisible pointer-events-none h-0 overflow-hidden",
+          !inline && "absolute w-0",
+        )}
+      >
+        <span
+          data-usage-measure=""
+          className="flex w-max items-center gap-0.5 whitespace-nowrap px-0.5"
         >
-          <span className="sr-only">{copy.barDetails}</span>
-          {showUnit && !stacked ? (
-            <span>{chips.length ? unit : copy.barEmpty}</span>
-          ) : (
-            <span className="sr-only">{unit}</span>
-          )}
-          {!visible.length && <Gauge className="size-4" />}
-          {visible.map(renderChip)}
-          {overflow && visible.length > 0 && capacity > 1 && (
-            <span>+{chips.length - visible.length}</span>
-          )}
-          {!inline && !chips.length && <ChevronUp className="size-3" />}
-        </PopoverTrigger>
-        <PopoverPopup side="top" align="start" width="md" padding="compact">
-          <PopoverTitle className="sr-only">{copy.barDetails}</PopoverTitle>
-          {children}
-        </PopoverPopup>
-      </Popover>
-      {showRefresh && (
-        <Button
-          size="icon-micro"
-          variant="ghost"
-          aria-label={copy.refresh}
-          disabled={disabled || busy}
-          onClick={refresh}
-        >
-          <RefreshCw className={cn("size-3", busy && "animate-spin")} />
-        </Button>
-      )}
+          {readings.map(({ chip, highest, selected }) => (
+            <span key={chip.key} className="inline-flex items-center gap-0.5">
+              <span className="size-3.5" />
+              {advanced && selected.length
+                ? windowValues(chip, selected, false)
+                : value(chip, highest)}
+            </span>
+          ))}
+        </span>
+      </div>
+      <div className={cn("flex min-w-0 items-center", inline && "absolute inset-0 justify-center")}>
+        <Popover open={opened} onOpenChange={setOpened}>
+          <PopoverTrigger
+            render={
+              <button
+                type="button"
+                style={{ columnGap: providerGap }}
+                className={cn(
+                  "min-w-0 cursor-pointer items-center overflow-hidden rounded-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset",
+                  stacked
+                    ? "grid max-h-8 grid-flow-col auto-cols-max gap-x-1 px-0.5 leading-4"
+                    : "flex max-h-8 items-center gap-1.5 px-0.5 whitespace-nowrap",
+                  stacked &&
+                    capacity > 1 &&
+                    visible.length + (overflow ? 1 : 0) > 1 &&
+                    "grid-rows-2",
+                )}
+              />
+            }
+          >
+            <span className="sr-only">{copy.barDetails}</span>
+            {showUnit && !stacked ? (
+              <span>{chips.length ? unit : copy.barEmpty}</span>
+            ) : (
+              <span className="sr-only">{unit}</span>
+            )}
+            {!visible.length && <Gauge className="size-4" />}
+            {visible.map(renderChip)}
+            {overflow && visible.length > 0 && capacity > 1 && (
+              <span>+{chips.length - visible.length}</span>
+            )}
+            {!inline && !chips.length && <ChevronUp className="size-3" />}
+          </PopoverTrigger>
+          <PopoverPopup side="top" align="start" width="md" padding="compact">
+            <PopoverTitle className="sr-only">{copy.barDetails}</PopoverTitle>
+            {children}
+          </PopoverPopup>
+        </Popover>
+        {showRefresh && (
+          <Button
+            size="icon-micro"
+            variant="ghost"
+            aria-label={copy.refresh}
+            disabled={disabled || busy}
+            onClick={refresh}
+          >
+            <RefreshCw className={cn("size-3", busy && "animate-spin")} />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
