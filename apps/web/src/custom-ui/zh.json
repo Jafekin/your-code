@@ -65,7 +65,7 @@
   "notifications": "按通知排序",
   "autoHideCompletions": "Windows 会话完成通知自动收起",
   "autoHideCompletionsHint": "横幅按系统设置的时长显示。收起后，从通知中心点击可能无法跳回会话。关闭后，完成通知会保留到手动处理。",
-  "notificationsHint": "未读的完成会话排在最前，运行中紧随其后。点击侧栏铃铛可切换排序。",
+  "notificationsHint": "未读的完成会话排在最前，运行中的会话紧随其后。打开完成会话后，切换到其他会话时才归位。",
   "priority": "优先事项",
   "unreadSide": "提醒我查看已完成的侧聊",
   "unread": "待查看",

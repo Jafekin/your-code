@@ -3,6 +3,7 @@ import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { useState } from "react";
 import { resolveThreadLastVisitedAt } from "~/components/Sidebar.logic";
 import { useUiStateStore } from "~/uiStateStore";
 
@@ -26,18 +27,43 @@ export function usePriorityThreads(
   active: readonly EnvironmentThreadShell[],
   working: readonly EnvironmentThreadShell[],
   enabled: boolean,
+  shownKey: string | null,
 ) {
   const visits = useUiStateStore((s) => s.threadLastVisitedAtById);
+  // Hold only a completion that was unread while shown. Opening old history
+  // must not promote it, and a new run must use its own status.
+  const [held, setHeld] = useState<{ key: string; runId: string } | null>(null);
+  let nextHeld: typeof held = null;
+  let unread = 0;
   const pending: EnvironmentThreadShell[] = [];
   const running: EnvironmentThreadShell[] = [];
   for (const t of [...pinned, ...active, ...working]) {
-    if (
-      unreadResult(t, visits) ||
+    const unreadCompletion = unreadResult(t, visits);
+    const needsAttention =
+      unreadCompletion ||
       t.hasPendingApprovals ||
       t.hasPendingUserInput ||
-      t.pendingSubagentRequest
-    )
-      pending.push(t);
+      t.pendingSubagentRequest;
+    if (needsAttention) unread++;
+    const keepShown =
+      enabled &&
+      shownKey !== null &&
+      t.latestRun?.status === "completed" &&
+      held?.key === shownKey &&
+      held.runId === t.latestRun.runId &&
+      !threadRuntimeIsActive(t.runtime) &&
+      key(t) === shownKey;
+    if (keepShown) nextHeld = held;
+    else if (
+      enabled &&
+      shownKey !== null &&
+      unreadCompletion &&
+      t.latestRun &&
+      key(t) === shownKey
+    ) {
+      nextHeld = { key: shownKey, runId: t.latestRun.runId };
+    }
+    if (needsAttention || keepShown) pending.push(t);
     else if (
       threadRuntimeIsActive(t.runtime) ||
       (t.runtime?.status === "idle" && t.pendingBackgroundTasks.length > 0) ||
@@ -46,9 +72,10 @@ export function usePriorityThreads(
     )
       running.push(t);
   }
+  if (nextHeld !== held) setHeld(nextHeld);
   const when = (t: EnvironmentThreadShell) =>
     Date.parse(resolveThreadActivityTimestamp(t) ?? t.createdAt);
   const newest = (a: EnvironmentThreadShell, b: EnvironmentThreadShell) => when(b) - when(a);
   const threads = enabled ? [...pending.sort(newest), ...running.sort(newest)] : [];
-  return { threads, keys: new Set(threads.map(key)), unread: pending.length };
+  return { threads, keys: new Set(threads.map(key)), unread };
 }
