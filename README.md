@@ -7,6 +7,16 @@ Your Code is an unofficial custom frontend for T3 Code. It is not affiliated wit
 
 [下载 v0.3.0 前端 ZIP](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.0/Your-Code-v0.3.0.zip) · [版本记录](https://github.com/iccsPr1nce/your-code/releases) · [使用指南](WORKSPACE-UI.md)
 
+## 欢迎 DIY 你的前端
+
+你希望打开工作台时，第一眼看到什么？也许是每个 Agent 还剩多少额度，也许是刚刚跑完、等你查看的那几个会话。每个人都有自己的习惯，这也是它叫 **Your Code** 的原因。
+
+想先试试不同的布局？在 **设置 → 前端强化** 里就能调整额度栏、会话排序和输入框控件，改完马上生效。
+
+想自己动手做一版？欢迎 Fork 这个仓库！可以从 [底栏样式](apps/web/src/custom-ui/usage-toolbar.css) 改起，换上[自己的图标](apps/web/public)，或者在 [前端组件目录](apps/web/src/custom-ui) 里做一个你一直想要的小功能。改好后，按[从源码构建](#从源码构建)的步骤生成前端，再用桌面端加载它。
+
+做出了顺手的界面，欢迎在 [Issues](https://github.com/iccsPr1nce/your-code/issues) 里晒张截图，聊聊你的设计。也欢迎提交 PR，把好点子分享给大家。
+
 ## 安装
 
 1. 在 Releases 下载 **Your-Code-v0.3.0.zip**，完整解压到一个可以长期保留的目录。GitHub 自动生成的 Source code 压缩包仅供开发。
