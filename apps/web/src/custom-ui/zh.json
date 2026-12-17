@@ -112,5 +112,13 @@
   "earlier": "向前移动",
   "later": "向后移动",
   "restoreOrder": "恢复默认顺序",
-  "noAgents": "暂无可排序的 Agent"
+  "noAgents": "暂无可排序的 Agent",
+  "pinWindowHint": "点击在底栏显示该项额度",
+  "unpinWindowHint": "当前已固定到底栏（再次点击恢复自动）",
+  "hideInBar": "底栏隐藏",
+  "hiddenInBar": "底栏已隐藏",
+  "hideInBarHint": "点击在底栏隐藏该账户额度",
+  "showInBarHint": "点击在底栏重新显示该账户额度",
+  "resetBarSelection": "重置",
+  "resetBarSelectionHint": "恢复底栏默认额度显示"
 }

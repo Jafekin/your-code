@@ -8,6 +8,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { useWorkspaceText, useWorkspacePreferences } from "./preferences";
+import { resolveUsageChipReadings } from "./usageSelection";
 
 export interface Reading {
   id: string;
@@ -24,6 +25,7 @@ export interface LimitChip {
   driver: LimitAccount["driver"];
   name: string;
   averaged?: boolean;
+  pinnedWindowId?: string | undefined;
   readings: readonly Reading[];
 }
 
@@ -83,9 +85,6 @@ function countdown(at: string | undefined, now: number) {
   if (minutes >= 60)
     return Math.floor(minutes / 60) + "h " + String(minutes % 60).padStart(2, "0") + "m";
   return minutes + "m";
-}
-function peak(readings: readonly Reading[]) {
-  return readings.reduce<Reading | null>((a, b) => (!a || b.used > a.used ? b : a), null);
 }
 
 // Store heights in sixteenths of a rem so they follow the interface font size.
@@ -200,15 +199,7 @@ export function UsageBar({
     return r.label;
   };
 
-  const readings = chips.map((chip) => {
-    const highest = peak(chip.readings);
-    const session = peak(chip.readings.filter((r) => r.kind === "session"));
-    const weekly = peak(chip.readings.filter((r) => r.kind === "weekly"));
-    const selected = [session, weekly].filter((r): r is Reading => r !== null);
-    if (!selected.length && highest) selected.push(highest);
-
-    return { chip, highest, selected };
-  });
+  const readings = chips.map((chip) => resolveUsageChipReadings(chip));
   const windowValues = (chip: LimitChip, selected: Reading[], dense: boolean) => (
     <span
       className={cn(
