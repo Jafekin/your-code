@@ -1,3 +1,5 @@
+import { unreadResult } from "./notifications";
+import { useUiStateStore } from "~/uiStateStore";
 import { Popover, PopoverTrigger, PopoverPopup, PopoverTitle } from "~/components/ui/popover";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -78,6 +80,7 @@ type Row = {
   state: Status;
   depth: number;
   chat: boolean;
+  unread?: boolean;
 };
 const needsUser = (s: Status) => s === "approval" || s === "user_input";
 const working = (s: Status) => s === "pending" || s === "running";
@@ -85,7 +88,14 @@ const working = (s: Status) => s === "pending" || s === "running";
 export function TaskTree(props: Props) {
   const prefs = use(TreeOptions);
   if (!prefs?.enabled || (!prefs.sideChats && !prefs.agents)) return null;
-  return <Tasks {...props} sideChats={prefs.sideChats} agents={prefs.agents} />;
+  return (
+    <Tasks
+      {...props}
+      unreadSide={prefs.unreadSide}
+      sideChats={prefs.sideChats}
+      agents={prefs.agents}
+    />
+  );
 }
 
 function Tasks({
@@ -94,11 +104,13 @@ function Tasks({
   running,
   navigate,
   sideChats,
+  unreadSide,
   agents,
   menu,
   setMenu,
-}: Props & { sideChats: boolean; agents: boolean }) {
+}: Props & { sideChats: boolean; agents: boolean; unreadSide: boolean }) {
   const copy = useWorkspaceText();
+  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
   const m = useMessages();
   const chats = useAtomValue(sideChats ? chatsFor(threadKey(parent)) : noChats);
   const agentRef = agents ? parent : null;
@@ -113,6 +125,7 @@ function Tasks({
     id: chat.id,
     depth: 0,
     chat: true,
+    unread: unreadSide && unreadResult(chat, visits),
     name: chat.title || copy.side,
     state: chat.hasPendingApprovals
       ? "approval"
@@ -189,6 +202,7 @@ function Tasks({
     const count = items.length + extra;
     if (!count) return null;
     const active = items.filter((r) => working(r.state)).length + extra;
+    const unread = items.filter((row) => row.unread).length;
     const waiting = items.filter((r) => needsUser(r.state)).length;
     const failed = items.filter((r) => r.state === "failed").length;
     const expanded = menu?.kind === kind;
@@ -220,7 +234,9 @@ function Tasks({
             <button
               type="button"
               data-task-trigger={kind}
+              data-unread={unread || undefined}
               aria-label={label + " " + count}
+              aria-description={unread ? unread + " " + copy.unread : undefined}
               className={cn(
                 "inline-flex h-4 min-w-0 cursor-pointer items-center justify-center gap-0.5 rounded-sm px-1 text-2xs leading-none whitespace-nowrap text-secondary-label tabular-nums hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset",
                 expanded && "bg-sidebar-foreground/10 text-sidebar-foreground",
@@ -228,6 +244,9 @@ function Tasks({
             />
           }
         >
+          {unread > 0 && (
+            <span className="size-1.5 shrink-0 rounded-full bg-success" aria-label={copy.unread} />
+          )}
           {active || waiting || failed ? (
             <span
               aria-hidden
@@ -272,6 +291,11 @@ function Tasks({
                 {active} {copy.active}
               </span>
             )}
+            {unread > 0 && (
+              <span className="text-success">
+                {unread} {copy.unread}
+              </span>
+            )}
             {waiting > 0 && (
               <span className="text-info">
                 {waiting} {copy.needsUser}
@@ -301,12 +325,13 @@ function Tasks({
                 <span
                   className={cn(
                     "shrink-0 text-2xs text-muted-foreground",
+                    row.unread && "text-success",
                     working(row.state) && "text-info",
                     needsUser(row.state) && "text-warning",
                     row.state === "failed" && "text-destructive",
                   )}
                 >
-                  {copy.status[row.state]}
+                  {row.unread ? copy.unread : copy.status[row.state]}
                 </span>
               </button>
             ))}

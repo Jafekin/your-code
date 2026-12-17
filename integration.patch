@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/components/ChatView.browser.test.tsx b/apps/web/src/components/ChatView.browser.test.tsx
-index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e134cdbc73 100644
+index c7a76338040dbb82b934eadc26a791c8c4f914d2..54eb21ae986bd9fb9bbce8a03a78a49271413b89 100644
 --- a/apps/web/src/components/ChatView.browser.test.tsx
 +++ b/apps/web/src/components/ChatView.browser.test.tsx
-@@ -3,6 +3,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
+@@ -3,12 +3,14 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
  import { ORCHESTRATION_V2_WS_METHODS, ThreadId, WS_METHODS } from "@t3tools/contracts";
  import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
  import type * as Context from "effect/Context";
@@ -10,7 +10,14 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
  import * as Schema from "effect/Schema";
  import * as Effect from "effect/Effect";
  import * as Stream from "effect/Stream";
-@@ -21,6 +22,7 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
+ import { expect, it, vi } from "vite-plus/test";
+ import { cdp, page, userEvent } from "vite-plus/test/browser";
+ 
++import { UI_VERSION } from "~/custom-ui/preferences";
+ import { AppRoot } from "~/AppRoot";
+ // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
+ // takes 6-11s; importing it here keeps that out of the test's timeout.
+@@ -21,6 +23,7 @@ import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRe
  import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
  import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
  import {
@@ -18,7 +25,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
    ENVIRONMENT_ID,
    PROJECT_ID,
    answerRpc,
-@@ -93,6 +95,130 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
+@@ -93,6 +96,180 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
  });
  
@@ -63,7 +70,23 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
 +    },
 +  });
 +  using _environment = installFakeEnvironment(
-+    [parent, side, agent, recentSide, recentAgent, nested],
++    [
++      parent,
++      side,
++      agent,
++      recentSide,
++      recentAgent,
++      nested,
++      { ...threadWithHistory("unread", 1), activityAt: later },
++      {
++        ...threadWithHistory("live", 1),
++        runs: threadWithHistory("live", 1).runs.map((run) => ({
++          ...run,
++          status: "running" as const,
++          completedAt: null,
++        })),
++      },
++    ],
 +    {
 +      providers: [
 +        account("codex", "first@example.invalid", 27),
@@ -74,6 +97,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
 +  );
 +  __setClientSettingsForTests({
 +    ...DEFAULT_CLIENT_SETTINGS,
++    persistComposerContextStrip: true,
 +    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
 +  });
 +  const router = getRouter(
@@ -90,6 +114,12 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
 +  expect(limits.textContent).toContain("73%");
 +  expect(limits.textContent).toContain("34%");
 +  expect(limits.textContent).not.toContain("@example.invalid");
++  const priority = document.querySelector("[data-priority-heading]")!;
++  expect(priority.nextElementSibling?.textContent).toContain("Thread unread");
++  expect(priority.nextElementSibling?.nextElementSibling?.textContent).toContain("Thread live");
++  expect(
++    document.querySelector("[data-workspace-inline-context] [data-slot=composer-context-strip]"),
++  ).toBeTruthy();
 +  const tasks = page.elementLocator(document.querySelector<HTMLElement>("[data-workspace-tasks]")!);
 +  await tasks.getByRole("button", { name: "Agents 3" }).click();
 +  const menu = () => document.querySelector("[data-task-menu]");
@@ -102,6 +132,9 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
 +  expect(titles("agent")).toEqual([recentAgent.title, nested.title, agent.title]);
 +  expect(menu()?.textContent).not.toContain(side.title);
 +  await userEvent.keyboard("{Escape}");
++  expect(tasks.getByRole("button", { name: "Chats 2" }).element().getAttribute("data-unread")).toBe(
++    "1",
++  );
 +  await tasks.getByRole("button", { name: "Chats 2" }).click();
 +  await expect.poll(() => document.querySelector('[data-task-menu="chat"]')).toBeTruthy();
 +  expect(titles("chat")).toEqual([recentSide.title, side.title]);
@@ -110,10 +143,34 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..27c90070507abd2a621b125a7083c5e1
 +    .getByText(side.title, { exact: true })
 +    .click();
 +  await expect.poll(() => document.querySelector('[data-side-chat-pane="side"]')).toBeTruthy();
-+  await act(async () => {
-+    await router.navigate({ to: "/settings/appearance" });
++  const copied = new DataTransfer();
++  using _copySide = vi.spyOn(navigator.clipboard, "write").mockImplementation(async (items) => {
++    for (const item of items)
++      for (const type of item.types) copied.setData(type, await (await item.getType(type)).text());
 +  });
-+  const master = page.getByRole("switch", { name: "Enable workspace enhancements" });
++  await page.getByRole("button", { name: "Copy side chat link", exact: true }).click();
++  await expect.poll(() => copied.getData("text/plain")).toContain("side");
++  await tasks.getByRole("button", { name: "Chats 2" }).click();
++  await expect.poll(() => document.querySelector('[data-task-menu="chat"]')).toBeTruthy();
++  await page
++    .elementLocator(document.querySelector<HTMLElement>('[data-task-menu="chat"]')!)
++    .getByText(recentSide.title, { exact: true })
++    .click();
++  const target = '[data-side-chat-pane="recent-side"] [contenteditable=true]';
++  await expect.poll(() => document.querySelector(target)).toBeTruthy();
++  const editor = document.querySelector<HTMLElement>(target)!;
++  await act(() => {
++    editor.focus();
++    editor.dispatchEvent(
++      new ClipboardEvent("paste", { clipboardData: copied, bubbles: true, cancelable: true }),
++    );
++  });
++  await expect.poll(() => editor.textContent).toContain(side.title);
++  await act(async () => {
++    await router.navigate({ to: "/settings/enhancements" });
++  });
++  await expect.element(page.getByText(UI_VERSION, { exact: true })).toBeInTheDocument();
++  const master = page.getByRole("switch", { name: "Enable frontend enhancements" });
 +  // The unstyled test harness gives an empty switch no hit area. Use its keyboard interaction.
 +  await expect.element(master).toBeInTheDocument();
 +  const average = page.getByRole("switch", { name: "Show average limits by provider" });
@@ -162,10 +219,114 @@ index 9b1d19e5d5b2175ca0e53e62770e7fd22e543c02..ace3a40d62c4abf7fd8c7046978294b8
    await expect.element(compactAndSend).toBeVisible();
  
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..17688528225c6df73cd4d2bb600be1c5aada49dc 100644
+index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..e36bc51fa7cca44a347c26c827555bd35275a04f 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -4385,6 +4385,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -1,3 +1,4 @@
++import { useWorkspacePreferences } from "~/custom-ui/preferences";
+ import { m } from "../i18n/messages";
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+ import { useGT, useMessages, plural, part as gtPart } from "gt-react";
+@@ -915,6 +916,7 @@ export default function ChatView(props: ChatViewProps) {
+     return () => view.removeEventListener("dragend", clearWorkspaceFileDrag);
+   }, [isWorkspaceFileDragActive, view]);
+   const prefersPlanSidebarSheet = useRightPanelSheetLayout();
++  const [uiPreferences] = useWorkspacePreferences();
+   const isMobileViewport = useMediaQuery("max-sm");
+   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
+   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
+@@ -3986,6 +3988,71 @@ export default function ChatView(props: ChatViewProps) {
+   } = activeThread;
+   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+ 
++  const insideComposer =
++    uiPreferences.enabled && uiPreferences.composerInside && !isMobileViewport && composerMounted;
++  const contextControls = showComposerContextStrip && (
++    <div className="pointer-events-auto">
++      <BranchToolbar
++        forceNewWorktree={multipleModelSelections !== null}
++        ref={branchToolbarRef}
++        environmentId={activeThread.environmentId}
++        threadId={activeThread.id}
++        projectId={activeThread.projectId}
++        worktreePath={activeThread.worktreePath}
++        isServerThread={isServerThread}
++        showGitControls={workspaceModesOffered}
++        showBranchControls={isGitRepo}
++        {...(routeKind === "draft" && draftId ? { draftId } : {})}
++        onEnvModeChange={onEnvModeChangeStable}
++        startFromOrigin={startFromOrigin}
++        onStartFromOriginChange={onStartFromOriginChange}
++        envMode={envMode}
++        {...(canOverrideServerThreadEnvMode
++          ? {
++              activeThreadBranchOverride: activeThreadBranch,
++              onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
++            }
++          : {})}
++        envLocked={envLocked}
++        onComposerFocusRequest={scheduleComposerFocusStable}
++        {...(canCheckoutPullRequestIntoThread
++          ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
++          : {})}
++        {...(canChangeEnvironment ? { onEnvironmentChange: onEnvironmentChangeStable } : {})}
++        autoEnvironmentLabel={autoEnvironmentLabel}
++        onAutoEnvironment={
++          draftId &&
++          !envLocked &&
++          canAutoBalanceEnvironments &&
++          loadBalancingSettings.loadBalancingEnabled
++            ? onAutoEnvironmentStable
++            : undefined
++        }
++        availableEnvironments={logicalProjectEnvironments}
++        {...(isServerThread
++          ? {}
++          : {
++              trailing: (
++                <ComposerContextPermissions
++                  environmentId={environmentId}
++                  runtimeMode={runtimeMode}
++                  supportedRuntimeModes={draftSupportedRuntimeModes(
++                    activeProviderStatus?.supportedRuntimeModes,
++                    multipleModelSelections,
++                    providerStatuses,
++                  )}
++                  instanceId={draftRuntimeModeLimitsInstance(
++                    activeProviderStatus?.instanceId,
++                    multipleModelSelections,
++                  )}
++                  cwd={gitCwd}
++                  onRuntimeModeChange={handleRuntimeModeChangeStable}
++                />
++              ),
++            })}
++      />
++    </div>
++  );
+   const content = (
+     <div
+       ref={setWorkspaceLayoutElement}
+@@ -4287,7 +4354,9 @@ export default function ChatView(props: ChatViewProps) {
+                   >
+                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                     <div className="relative">
+-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
++                      <ComposerSurface.Shell
++                        contextRow={showComposerContextStrip && !insideComposer}
++                      >
+                         <ComposerSurface.Host
+                           inert={queuedRunEdit.isSaving}
+                           aria-busy={queuedRunEdit.isSaving}
+@@ -4319,6 +4388,7 @@ export default function ChatView(props: ChatViewProps) {
+                             ) : null}
+                             {!composerMounted ? null : (
+                               <ChatComposer
++                                inlineContext={insideComposer ? contextControls : null}
+                                 canOperateThread={canOperateThread}
+                                 reportedModelSelection={reportedModelSelection}
+                                 multipleModelSelections={multipleModelSelections}
+@@ -4385,6 +4455,7 @@ export default function ChatView(props: ChatViewProps) {
                                      ? EMPTY_COMPOSER_BANNER_ITEMS
                                      : composerBannerItems
                                  }
@@ -173,35 +334,372 @@ index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..17688528225c6df73cd4d2bb600be1c5
                                  resumeCompactionTokens={resumeCompactionTokens}
                                  keepFullHistory={keepFullHistory}
                                  onToggleKeepFullHistory={toggleKeepFullHistoryStable}
+@@ -4497,72 +4568,7 @@ export default function ChatView(props: ChatViewProps) {
+                             data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
+                             className="relative z-0"
+                           >
+-                            {showComposerContextStrip && (
+-                              <div className="pointer-events-auto">
+-                                <BranchToolbar
+-                                  forceNewWorktree={multipleModelSelections !== null}
+-                                  ref={branchToolbarRef}
+-                                  environmentId={activeThread.environmentId}
+-                                  threadId={activeThread.id}
+-                                  projectId={activeThread.projectId}
+-                                  worktreePath={activeThread.worktreePath}
+-                                  isServerThread={isServerThread}
+-                                  showGitControls={workspaceModesOffered}
+-                                  showBranchControls={isGitRepo}
+-                                  {...(routeKind === "draft" && draftId ? { draftId } : {})}
+-                                  onEnvModeChange={onEnvModeChangeStable}
+-                                  startFromOrigin={startFromOrigin}
+-                                  onStartFromOriginChange={onStartFromOriginChange}
+-                                  envMode={envMode}
+-                                  {...(canOverrideServerThreadEnvMode
+-                                    ? {
+-                                        activeThreadBranchOverride: activeThreadBranch,
+-                                        onActiveThreadBranchOverrideChange:
+-                                          setPendingServerThreadBranch,
+-                                      }
+-                                    : {})}
+-                                  envLocked={envLocked}
+-                                  onComposerFocusRequest={scheduleComposerFocusStable}
+-                                  {...(canCheckoutPullRequestIntoThread
+-                                    ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
+-                                    : {})}
+-                                  {...(canChangeEnvironment
+-                                    ? { onEnvironmentChange: onEnvironmentChangeStable }
+-                                    : {})}
+-                                  autoEnvironmentLabel={autoEnvironmentLabel}
+-                                  onAutoEnvironment={
+-                                    draftId &&
+-                                    !envLocked &&
+-                                    canAutoBalanceEnvironments &&
+-                                    loadBalancingSettings.loadBalancingEnabled
+-                                      ? onAutoEnvironmentStable
+-                                      : undefined
+-                                  }
+-                                  availableEnvironments={logicalProjectEnvironments}
+-                                  {...(isServerThread
+-                                    ? {}
+-                                    : {
+-                                        trailing: (
+-                                          <ComposerContextPermissions
+-                                            environmentId={environmentId}
+-                                            runtimeMode={runtimeMode}
+-                                            supportedRuntimeModes={draftSupportedRuntimeModes(
+-                                              activeProviderStatus?.supportedRuntimeModes,
+-                                              multipleModelSelections,
+-                                              providerStatuses,
+-                                            )}
+-                                            instanceId={draftRuntimeModeLimitsInstance(
+-                                              activeProviderStatus?.instanceId,
+-                                              multipleModelSelections,
+-                                            )}
+-                                            cwd={gitCwd}
+-                                            onRuntimeModeChange={handleRuntimeModeChangeStable}
+-                                          />
+-                                        ),
+-                                      })}
+-                                />
+-                              </div>
+-                            )}
++                            {!insideComposer && contextControls}
+                           </div>
+                         </div>
+                       </ComposerSurface.Shell>
+diff --git a/apps/web/src/components/Sidebar.browser.test.tsx b/apps/web/src/components/Sidebar.browser.test.tsx
+index 25f498b9c087a6705df0b114a0724797d872387d..a38e378c9059666acf02299aca24c08fd68e41fa 100644
+--- a/apps/web/src/components/Sidebar.browser.test.tsx
++++ b/apps/web/src/components/Sidebar.browser.test.tsx
+@@ -800,6 +800,26 @@ function overflowingParts(card: HTMLElement) {
+ }
+ 
+ describe("sidebar thread card layout", () => {
++  // These cases explicitly exercise the native Working shelf.
++  function configureNativeShelf(stack: DisposableStack) {
++    const key = "local:workspace-ui:v1";
++    const previous = localStorage.getItem(key);
++    localStorage.setItem(
++      key,
++      JSON.stringify({
++        enabled: true,
++        limits: true,
++        context: true,
++        sideChats: true,
++        agents: true,
++        notifications: false,
++      }),
++    );
++    stack.defer(() => {
++      if (previous === null) localStorage.removeItem(key);
++      else localStorage.setItem(key, previous);
++    });
++  }
+   const states = ["plain", "long", "linked", "working", "pinned"] as const;
+   const RUNNING_TERMINALS = ["term-1"];
+   // Heights per thread state, in the order above, including the li's py-0.5.
+@@ -989,6 +1009,7 @@ describe("sidebar thread card layout", () => {
+     const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
+     await using _viewport = await useDesktopViewport();
+     using stack = new DisposableStack();
++    configureNativeShelf(stack);
+     const root = document.documentElement;
+     const previousFontSize = root.style.fontSize;
+     root.style.fontSize = `${16 * scale}px`;
+@@ -1197,6 +1218,7 @@ describe("sidebar thread card layout", () => {
+   it("shows the running subagents badge on a Working thread with no pending background tasks", async () => {
+     await using _viewport = await useDesktopViewport();
+     using stack = new DisposableStack();
++    configureNativeShelf(stack);
+     const previousSettings = getClientSettings();
+     stack.defer(() => __setClientSettingsForTests(previousSettings));
+     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 2ed4e087211d91566967532d9c0a6144a43e8256..83070032727c2081157b73acfff689f1492adc87 100644
+index 2ed4e087211d91566967532d9c0a6144a43e8256..cb71a2882cc61b5b5e62c8b7a87e02a9e3e483b7 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,8 @@
++import { usePriorityThreads } from "~/custom-ui/notifications";
++import { Button as NotificationButton } from "./ui/button";
++import { SharedTooltipTrigger as BellTooltip } from "./ui/shared-tooltip";
 +import { AccountLimits } from "~/custom-ui/AccountLimits";
-+import { TreeOptions, useWorkspacePreferences } from "~/custom-ui/preferences";
++import { TreeOptions, useWorkspacePreferences, useWorkspaceText } from "~/custom-ui/preferences";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
  import { msg, T, useGT, useMessages, plural, part } from "gt-react";
  import { m } from "../i18n/messages";
-@@ -966,7 +968,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
+@@ -79,7 +84,7 @@ import {
+ } from "@t3tools/contracts";
+ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
+ 
+-import { ChevronDownIcon, PlusIcon } from "lucide-react";
++import { BellIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+ import {
+   memo,
+   useEffect,
+@@ -469,6 +474,7 @@ function routeThreadOnly(
+ 
+ // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
+ function useSidebarThreads(input: {
++  readonly sortNotifications: boolean;
+   readonly projectScopeKey: string | null;
+   readonly scopedProjectKeys: ReadonlySet<string> | null;
+   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
+@@ -499,7 +505,9 @@ function useSidebarThreads(input: {
+   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
+   // Folders already separate the work, so boring mode has no Working shelf.
+   const workingShelfEnabled =
+-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
++    useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
++    folderGroups === null &&
++    !input.sortNotifications;
+   const inboxReturnsVersion = useSyncExternalStore(
+     inboxReturns.subscribe,
+     inboxReturns.getSnapshot,
+@@ -552,6 +560,15 @@ function useSidebarThreads(input: {
+ 
+   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
+     partition;
++  const priority = usePriorityThreads(
++    pinnedThreads,
++    activeThreads,
++    workingThreads,
++    input.sortNotifications,
++  );
++  const regular = (thread: EnvironmentThreadShell) => !priority.keys.has(threadShellKey(thread));
++  const normalPinned = priority.keys.size ? pinnedThreads.filter(regular) : pinnedThreads;
++  const normalActive = priority.keys.size ? activeThreads.filter(regular) : activeThreads;
+   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
+   const olderSettledShelf = useOlderSettledShelf({
+     scopes: resolveOlderSettledScopes({
+@@ -585,7 +602,7 @@ function useSidebarThreads(input: {
+   const projectFolders =
+     folderGroups === null
+       ? null
+-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
++      : groupSidebarThreadsByProject(folderGroups, normalActive, keepEmpty).map((folder) => {
+           const collapsed = !resolveProjectExpanded(
+             projectExpandedById,
+             sidebarFolderExpansionKeys(folder.group),
+@@ -610,9 +627,10 @@ function useSidebarThreads(input: {
+           };
+         });
+   const orderedThreads = [
+-    ...pinnedThreads,
++    ...priority.threads,
++    ...normalPinned,
+     ...(projectFolders === null
+-      ? activeThreads
++      ? normalActive
+       : projectFolders.flatMap((folder) => folder.threads)),
+     ...visibleWorkingThreads,
+     ...visibleSnoozedThreads,
+@@ -630,6 +648,9 @@ function useSidebarThreads(input: {
+   }
+   return {
+     ...partition,
++    priority,
++    pinnedThreads: normalPinned,
++    activeThreads: normalActive,
+     threads,
+     searchableThreads: [
+       ...pinnedThreads,
+@@ -966,7 +987,34 @@ function readRouteThreadKey(router: AnyRouter): string | null {
    return ref === null ? null : scopedThreadKey(ref);
  }
  
 -export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
 +export default function Sidebar(props: { routeReveal: SidebarRouteReveal }) {
-+  const [prefs] = useWorkspacePreferences();
++  const [prefs, setPrefs] = useWorkspacePreferences();
 +  return (
 +    <TreeOptions value={prefs}>
-+      <WorkspaceSidebar {...props} />
++      <WorkspaceSidebar
++        {...props}
++        enhancements={prefs.enabled}
++        sortNotifications={prefs.enabled && prefs.notifications}
++        onToggleNotifications={() =>
++          setPrefs((prev) => ({ ...prev, notifications: !prev.notifications }))
++        }
++      />
 +    </TreeOptions>
 +  );
 +}
 +
-+function WorkspaceSidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
++function WorkspaceSidebar({
++  routeReveal,
++  enhancements,
++  sortNotifications,
++  onToggleNotifications,
++}: {
++  routeReveal: SidebarRouteReveal;
++  enhancements: boolean;
++  sortNotifications: boolean;
++  onToggleNotifications: () => void;
++}) {
++  const uiText = useWorkspaceText();
    const gt = useGT();
    const messages = useMessages();
    const {
-@@ -4168,7 +4179,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1346,6 +1394,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   );
+ 
+   const {
++    priority,
+     pinnedThreads,
+     draggableThreadKeys,
+     activeThreads,
+@@ -1381,6 +1430,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     pinnedKeysById,
+     activeKeysById,
+   } = useSidebarThreads({
++    sortNotifications,
+     projectScopeKey,
+     scopedProjectKeys,
+     serverConfigs,
+@@ -2262,6 +2312,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   const canShowEmptyState =
+     !isSearchingThreads &&
+     !hasProjectFolders &&
++    !priority.threads.length &&
+     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
+       0 &&
+     (settledCount === 0 || scopedProjectGroups.length > 0);
+@@ -2312,6 +2363,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
+     if (
+       !hasProjectFolders &&
++      !priority.threads.length &&
+       pinnedThreads.length +
+         activeThreads.length +
+         workingThreads.length +
+@@ -2378,6 +2430,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   // Only order, section, or draft changes need layout reads and motion.
+   const listMotionLayoutKey = [
+     sidebarListItemsKey,
++    priority.threads.map(threadShellKey).join("\n"),
+     projectFolders
+       ?.map(
+         (folder) =>
+@@ -3503,7 +3556,38 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+   return (
+     <SidebarFolderDrop>
+-      <SidebarChromeHeader isElectron={isElectron} />
++      <SidebarChromeHeader
++        isElectron={isElectron}
++        notificationControl={
++          enhancements && (
++            <BellTooltip
++              label={uiText.notificationsHint}
++              render={
++                <NotificationButton
++                  variant={sortNotifications ? "secondary" : "ghost"}
++                  size="icon-xs"
++                  data-priority-toggle=""
++                  className="relative z-10 [-webkit-app-region:no-drag]"
++                  aria-pressed={sortNotifications}
++                  aria-label={uiText.notifications}
++                  onClick={() => {
++                    onToggleNotifications();
++                    scrollSidebarToTop(sidebarContentRef.current);
++                  }}
++                >
++                  <BellIcon className={cn("size-4", sortNotifications && "text-foreground")} />
++                  {priority.unread > 0 && (
++                    <span
++                      data-priority-count={priority.unread}
++                      className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-info"
++                    />
++                  )}
++                </NotificationButton>
++              }
++            />
++          )
++        }
++      />
+       <SidebarContent
+         ref={sidebarContentRef}
+         className="min-h-full"
+@@ -3747,6 +3831,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           sortableId={threadKey}
+                           contextDrag={isContextDrag}
+                           sortableDisabled={
++                            priority.keys.has(threadKey) ||
+                             renamingThreadKey === threadKey ||
+                             !draggableThreadKeys.has(threadKey) ||
+                             optimisticDrop !== null
+@@ -3869,6 +3954,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                         onDraftContextMenu={handleDraftContextMenu}
+                       />,
+                     ];
++                    if (priority.threads.length) {
++                      items.push(
++                        <li
++                          key="workspace-priority"
++                          data-priority-heading=""
++                          className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground"
++                        >
++                          <BellIcon className="size-3.5" />
++                          {uiText.priority}
++                          <span className="text-2xs tabular-nums">{priority.threads.length}</span>
++                        </li>,
++                      );
++                      for (const thread of priority.threads)
++                        items.push(
++                          renderThreadRow(thread, thread.pinnedAt != null ? "pinned" : "active"),
++                        );
++                      items.push(
++                        <li
++                          key="workspace-priority-end"
++                          aria-hidden
++                          className="mx-2 my-1 border-t border-sidebar-border"
++                        />,
++                      );
++                    }
+                     for (const item of sidebarListItems) {
+                       if (item.kind === "group") {
+                         const outline = groupOutlines.get(item.key);
+@@ -4168,7 +4277,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            ) : null}
          </SidebarGroup>
        </SidebarContent>
@@ -213,7 +711,7 @@ index 2ed4e087211d91566967532d9c0a6144a43e8256..83070032727c2081157b73acfff689f1
    );
  }
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 40a4e2526ca7a5c960740de87aef43942b55dff5..b7058d84a0c349945a832411487c2074ea70a456 100644
+index 40a4e2526ca7a5c960740de87aef43942b55dff5..0ba437adb0ffc4177ef28a73c3c7369440d76b29 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -1,3 +1,5 @@
@@ -222,15 +720,42 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b7058d84a0c349945a832411487c2074
  import { copySnapshot } from "./copySnapshot";
  import { VoiceInputSetup } from "./VoiceInputSetup";
  import { useComposerTypingGuard } from "./useComposerTypingGuard";
-@@ -455,6 +457,7 @@ export interface ChatComposerHandle {
+@@ -455,6 +457,8 @@ export interface ChatComposerHandle {
  }
  
  export interface ChatComposerProps {
++  inlineContext?: React.ReactNode;
 +  contextUsage?: ContextWindowSnapshot | null;
    composerDraftTarget: ScopedThreadRef | DraftId;
    environmentId: EnvironmentId;
    canOperateThread: boolean;
-@@ -4918,6 +4921,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4902,13 +4906,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                 )}
+               >
+                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
++                {props.inlineContext && (
++                  <div
++                    data-workspace-inline-context=""
++                    className="min-w-0 max-w-[48%] flex-auto **:data-[slot=composer-context-strip]:px-0 **:data-[slot=composer-context-strip]:pt-0 **:data-[slot=composer-context-strip]:bg-transparent"
++                  >
++                    {props.inlineContext}
++                  </div>
++                )}
+                 <div
+                   data-chat-composer-actions="right"
+                   data-chat-composer-transition-actions="true"
+                   data-chat-composer-primary-actions-compact={
+                     isComposerPrimaryActionsCompact ? "true" : "false"
+                   }
+-                  className="relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
++                  className={cn(
++                    "relative flex min-w-0 flex-nowrap items-center justify-end gap-2",
++                    props.inlineContext ? "ms-auto flex-[1_0_50%]" : "flex-1",
++                  )}
+                 >
+                   <div
+                     ref={attachExpandedComposerControls}
+@@ -4918,6 +4933,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                    >
                      {composerControls}
                    </div>
@@ -238,6 +763,56 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b7058d84a0c349945a832411487c2074
                    <ComposerFooterPrimaryActions
                      // Stop state belongs to one thread; the composer stays mounted across threads.
                      key={`${environmentId}:${activeThreadId ?? "new"}`}
+diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
+index f4b8a1f37be99f0b2fcf8819a3c8fde4f4fde35f..bafab03fdf65b836480f059f7727788f32eabc67 100644
+--- a/apps/web/src/components/chat/SideThreadPane.tsx
++++ b/apps/web/src/components/chat/SideThreadPane.tsx
+@@ -1,3 +1,7 @@
++import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
++import { copyThreadReference } from "~/lib/copyThreadReference";
++import { configuredHostedAppUrl } from "~/hostedPairing";
++import { useWorkspacePreferences, useWorkspaceText } from "~/custom-ui/preferences";
+ import { useAtomValue } from "@effect/atom-react";
+ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+ import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+@@ -208,6 +212,8 @@ export default function SideThreadPane(props: {
+   const [deleting, setDeleting] = useState(false);
+   const [stopping, setStopping] = useState(false);
+   // Closing an unused side chat deletes it, which would leave the link unreadable.
++  const [ui] = useWorkspacePreferences();
++  const copy = useWorkspaceText();
+   const canAddToChat = shell !== null && shell.latestUserMessageAt !== null;
+   const addToChat = () => {
+     if (!canAddToChat) return;
+@@ -351,6 +357,28 @@ export default function SideThreadPane(props: {
+           <h2 className="min-w-0 flex-1 truncate text-xs font-medium" dir={textDirection(title)}>
+             {title}
+           </h2>
++          {ui.enabled && ui.copySide && (
++            <SharedTooltipTrigger
++              side="bottom"
++              label={canAddToChat ? copy.copyHint : gt`Available after the first message.`}
++              render={
++                <Button
++                  variant="ghost"
++                  size="xs"
++                  disabled={!canAddToChat}
++                  onClick={() => {
++                    if (canAddToChat)
++                      void copyThreadReference(
++                        threadChipCopyTarget(threadRef, shell.title, configuredHostedAppUrl(), m),
++                        { notifySuccess: true },
++                      );
++                  }}
++                >
++                  {copy.copyLink}
++                </Button>
++              }
++            />
++          )}
+           <SharedTooltipTrigger
+             render={
+               <Button
 diff --git a/apps/web/src/components/chat/ThreadDetailsUsage.tsx b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
 index 661987ce51d3c934470eb1a1f125f32cde49bd1f..02f2820e9ee6025214c1a81efc33565c064ba9e5 100644
 --- a/apps/web/src/components/chat/ThreadDetailsUsage.tsx
@@ -349,29 +924,118 @@ index 661987ce51d3c934470eb1a1f125f32cde49bd1f..02f2820e9ee6025214c1a81efc33565c
          />
        </div>
      </ThreadDetailsSection>
-diff --git a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
-index d7d39f7065de80e5214585c2cb9535f5a2c05cb5..a5f92de8945f1b5d8f568aa37721f8e75ff5cae9 100644
---- a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
-+++ b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
-@@ -1,3 +1,4 @@
-+import { WorkspaceSettings } from "~/custom-ui/WorkspaceSettings";
- import type { CSSProperties } from "react";
- import { useState } from "react";
- import { msg, useGT, useMessages, type Msg } from "gt-react";
-@@ -175,6 +176,8 @@ export function AppearanceSettingsPanel() {
-         </div>
-       </SettingsSection>
- 
-+      <WorkspaceSettings />
-+
-       <SettingsSection id="appearance-interface" title={gt`Interface`}>
-         <SettingsRow
-           {...searchableSetting("setting-appearance-contrast")}
+diff --git a/apps/web/src/components/settings/SettingsScopeSentence.tsx b/apps/web/src/components/settings/SettingsScopeSentence.tsx
+index fa258c20b7acfdee1feba21c1769904f854a2d35..9ad2cbe60edfa8137c0abe03c1a5369970d4667f 100644
+--- a/apps/web/src/components/settings/SettingsScopeSentence.tsx
++++ b/apps/web/src/components/settings/SettingsScopeSentence.tsx
+@@ -63,6 +63,7 @@ import { useRenderedSettingsPathname } from "./useRenderedSettingsPathname";
+ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
+   "/settings/general",
+   "/settings/appearance",
++  "/settings/enhancements",
+   "/settings/chat",
+   "/settings/diffs",
+   "/settings/snap-shot",
+diff --git a/apps/web/src/components/settings/SettingsSidebarNav.tsx b/apps/web/src/components/settings/SettingsSidebarNav.tsx
+index 40cdaab7f9ff47595674d6a55a7c2f7ffa53c317..3c3d2771a9f3b95bd22d8ceb246a72e7d652cb71 100644
+--- a/apps/web/src/components/settings/SettingsSidebarNav.tsx
++++ b/apps/web/src/components/settings/SettingsSidebarNav.tsx
+@@ -27,6 +27,7 @@ import {
+   KeyRoundIcon,
+   MicIcon,
+   PaletteIcon,
++  SlidersHorizontalIcon,
+   SearchIcon,
+   ServerIcon,
+   Settings2Icon,
+@@ -102,6 +103,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
+   "/settings/diagnostics": WrenchIcon,
+   "/settings/voice": MicIcon,
+   "/settings/appearance": PaletteIcon,
++  "/settings/enhancements": SlidersHorizontalIcon,
+   "/settings/chat": MessageSquareTextIcon,
+   "/settings/diffs": FileDiffIcon,
+   "/settings/projects": PanelsTopLeftIcon,
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index f0605f10dbdab288d760502ffee50ec20c82ed1d..049298b3a257e020fbdf00f557be86a00211059b 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -23,6 +23,7 @@ export type SettingsPath =
+   | "/settings/diagnostics"
+   | "/settings/voice"
+   | "/settings/appearance"
++  | "/settings/enhancements"
+   | "/settings/chat"
+   | "/settings/diffs"
+   | "/settings/keybindings"
+@@ -105,6 +106,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+   "/settings/projects": msg("Projects"),
+   "/settings/general": msg("General"),
+   "/settings/appearance": msg("Appearance"),
++  "/settings/enhancements": msg("Frontend enhancements"),
+   "/settings/chat": msg("Chat"),
+   "/settings/diffs": msg("Diffs & pull requests"),
+   "/settings/keybindings": msg("Keybindings"),
+@@ -148,6 +150,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
+     paths: [
+       "/settings/general",
+       "/settings/appearance",
++      "/settings/enhancements",
+       "/settings/chat",
+       "/settings/diffs",
+       "/settings/keybindings",
+@@ -370,6 +373,12 @@ const SETTINGS_SEARCH_ITEMS = [
+       msg("new thread default runtime mode supervised approvals auto accept edits full access"),
+     ],
+   },
++  {
++    id: "workspace-enhancements",
++    title: msg("Frontend enhancements"),
++    to: "/settings/enhancements",
++    searchTerms: [msg("Usage"), msg("Side chat"), msg("Notifications"), msg("Context window")],
++  },
+   {
+     id: "color-scheme",
+     title: msg("Color scheme"),
+@@ -1698,6 +1707,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
+   "/settings/general": null,
+   "/settings/voice": null,
+   "/settings/appearance": null,
++  "/settings/enhancements": null,
+   "/settings/chat": null,
+   "/settings/diffs": null,
+   "/settings/snap-shot": null,
+@@ -1733,6 +1743,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
+ ]);
+ // Section anchors that moved but are not search results themselves.
+ const MOVED_SECTION_ANCHORS: ReadonlyMap<string, SettingsPath> = new Map([
++  ["workspace-enhancements", "/settings/enhancements"],
+   ["authorized-clients", "/settings/access"],
+   ["text-generation", "/settings/threads"],
+   ["about", "/settings/about"],
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 41d7914bb71c2eb5b732a67e90bd247220f624b7..b1c6694059f1d5bc86af6ff1c80d2ec214db2b08 100644
+index 41d7914bb71c2eb5b732a67e90bd247220f624b7..00ebafdc50b75a60c103e003f5717f5f78a8e7d4 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -226,7 +226,11 @@ function SidebarUtilityItem({
+@@ -47,7 +47,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
+ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+   isElectron,
++  notificationControl,
+ }: {
++  notificationControl?: ReactNode;
+   isElectron: boolean;
+ }) {
+   const stageLabel = useEnvironmentStageLabel();
+@@ -95,6 +97,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+           </div>
+         ) : null}
+       </div>
++      {notificationControl}
+     </div>
+   );
+ });
+@@ -226,7 +229,11 @@ function SidebarUtilityItem({
    );
  }
  
@@ -384,7 +1048,7 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..b1c6694059f1d5bc86af6ff1c80d2ec2
    const navigate = useNavigate();
    const navigateToMainApp = useNavigateToMainApp();
    const gt = useGT();
-@@ -311,13 +315,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+@@ -311,13 +318,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
            ) : null}
          </>
        )}
@@ -404,7 +1068,7 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..b1c6694059f1d5bc86af6ff1c80d2ec2
    return (
      <SidebarFooter>
        {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
-@@ -326,7 +335,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+@@ -326,7 +338,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
          <SidebarProviderUpdatePill />
          <SidebarUpdateArchitectureWarning />
        </div>
@@ -511,6 +1175,252 @@ index 7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477..cd65a654781e38232b12c3ce576cf0a5
              </div>
            )}
            {metaLine}
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index d5695508aa8127c9c16b5abc2b54c3c17f72e22c..7354920ae141bdd936c47473b19ebbbecd5c808e 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -21142,6 +21142,7 @@
+   "a1b1741582304d10": "Dieses Projekt hat keinen Checkout in dieser Umgebung.",
+   "0ece23c84a555473": "Die Umgebung dieses Checkouts ist nicht mehr verfügbar.",
+   "236a3358c0e50ed0": "Allgemein",
++  "b6b62352e12a2cee": "Oberflächenerweiterungen",
+   "009cca2f3dd7fb4d": "Chat",
+   "057b5e3a90013be0": "Diffs & Pull Requests",
+   "6cc80e231e32f6d3": "Tastenkürzel",
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index 868b828c4fc5a0ed35b1e8ee8ca958750b83e807..ee8ce983588a5316aba02b408ca27721094eeeb5 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -20809,6 +20809,7 @@
+   "a1b1741582304d10": "This project has no checkout on this environment.",
+   "0ece23c84a555473": "This checkout's environment is no longer available.",
+   "236a3358c0e50ed0": "General",
++  "b6b62352e12a2cee": "Frontend enhancements",
+   "009cca2f3dd7fb4d": "Chat",
+   "057b5e3a90013be0": "Diffs & pull requests",
+   "6cc80e231e32f6d3": "Keybindings",
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index 91a6da805d0342efbc1c80c778d737252cd15943..5134cb8c69db5e5c4cbec67b2e73c2555bd0a316 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -21054,6 +21054,7 @@
+   "a1b1741582304d10": "Este proyecto no tiene checkout en este entorno.",
+   "0ece23c84a555473": "El entorno de este checkout ya no está disponible.",
+   "236a3358c0e50ed0": "General",
++  "b6b62352e12a2cee": "Mejoras de la interfaz",
+   "009cca2f3dd7fb4d": "Chat",
+   "057b5e3a90013be0": "Diffs y pull requests",
+   "6cc80e231e32f6d3": "Atajos de teclado",
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index 491244b3a535ab6394aff1b8599f02274e511bd5..9b1c2e28b9e21a615f59c074edc31fafef488be4 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -21184,6 +21184,7 @@
+   "a1b1741582304d10": "Ce projet n’a pas de checkout dans cet environnement.",
+   "0ece23c84a555473": "L’environnement de ce checkout n’est plus disponible.",
+   "236a3358c0e50ed0": "Général",
++  "b6b62352e12a2cee": "Améliorations de l’interface",
+   "009cca2f3dd7fb4d": "Discussion",
+   "057b5e3a90013be0": "Diffs et pull requests",
+   "6cc80e231e32f6d3": "Raccourcis clavier",
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index 912d1f6e02986b9ff1d2ada5e53b55fe1c6bf0c6..14abf1d34e6cf76bf53b2c0c53ff1e616c86a42f 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -20171,6 +20171,7 @@
+   "a1b1741582304d10": "このプロジェクトにはこの環境のチェックアウトがありません。",
+   "0ece23c84a555473": "このチェックアウトの環境は利用できなくなりました。",
+   "236a3358c0e50ed0": "一般",
++  "b6b62352e12a2cee": "フロントエンド拡張",
+   "009cca2f3dd7fb4d": "チャット",
+   "057b5e3a90013be0": "差分とプルリクエスト",
+   "6cc80e231e32f6d3": "キーボードショートカット",
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index 67590f70eaf86dbd79e5df540e4647ca36ac3c1d..c13c6c0dce06b5fe1fbc1b7f6d2b5422036360c8 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -20029,6 +20029,7 @@
+   "a1b1741582304d10": "이 프로젝트에는 이 환경의 체크아웃이 없습니다.",
+   "0ece23c84a555473": "이 체크아웃의 환경은 더 이상 사용할 수 없습니다.",
+   "236a3358c0e50ed0": "일반",
++  "b6b62352e12a2cee": "프런트엔드 개선",
+   "009cca2f3dd7fb4d": "채팅",
+   "057b5e3a90013be0": "변경 사항 및 풀 리퀘스트",
+   "6cc80e231e32f6d3": "단축키",
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index d925c500b54db170ae2bc4db10663bc756c8084e..80ad1443262dc19aaf1eb8bccc378c318243cd3c 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -22578,6 +22578,7 @@
+   "a1b1741582304d10": "Ten projekt nie ma checkoutu w tym środowisku.",
+   "0ece23c84a555473": "Środowisko tego checkoutu nie jest już dostępne.",
+   "236a3358c0e50ed0": "Ogólne",
++  "b6b62352e12a2cee": "Ulepszenia interfejsu",
+   "009cca2f3dd7fb4d": "Czat",
+   "057b5e3a90013be0": "Diffy i pull requesty",
+   "6cc80e231e32f6d3": "Skróty klawiszowe",
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index 99d5da89bbaa085cb2ac6e3df4a197c685e35e96..6d16545f44dbf4e2fb8e59bcb5021053191df361 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -21092,6 +21092,7 @@
+   "a1b1741582304d10": "Este projeto não tem checkout neste ambiente.",
+   "0ece23c84a555473": "O ambiente deste checkout não está mais disponível.",
+   "236a3358c0e50ed0": "Geral",
++  "b6b62352e12a2cee": "Melhorias da interface",
+   "009cca2f3dd7fb4d": "Chat",
+   "057b5e3a90013be0": "Diffs e pull requests",
+   "6cc80e231e32f6d3": "Atalhos de teclado",
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index d1bdbc74eb6cf7e0c10a25484b90a7bec5660cd5..93aa7bde9d352e38f02a76aada84d55a25e6ec98 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -22401,6 +22401,7 @@
+   "a1b1741582304d10": "У этого проекта нет копии в этом окружении.",
+   "0ece23c84a555473": "Окружение этой копии больше недоступно.",
+   "236a3358c0e50ed0": "Основные",
++  "b6b62352e12a2cee": "Улучшения интерфейса",
+   "009cca2f3dd7fb4d": "Чат",
+   "057b5e3a90013be0": "Диффы и пул-реквесты",
+   "6cc80e231e32f6d3": "Сочетания клавиш",
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index e2a657fa1748d5cbeceeb776d26fdba1a8dc0798..16782be509d7bfa3be80a05086cacc34e82d60bd 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -20959,6 +20959,7 @@
+   "a1b1741582304d10": "Projektet har ingen utcheckning i den här miljön.",
+   "0ece23c84a555473": "Utcheckningens miljö är inte längre tillgänglig.",
+   "236a3358c0e50ed0": "Allmänt",
++  "b6b62352e12a2cee": "Gränssnittsförbättringar",
+   "009cca2f3dd7fb4d": "Chatt",
+   "057b5e3a90013be0": "Diffar och pull requests",
+   "6cc80e231e32f6d3": "Kortkommandon",
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index 304e4f6728ee3db8c04188ca4d6dfd6fa87797ae..303b3846eaff07c2a87cc7849cf209d0b300060c 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -19691,6 +19691,7 @@
+   "a1b1741582304d10": "此项目在此环境中没有工作副本。",
+   "0ece23c84a555473": "此工作副本的环境已不可用。",
+   "236a3358c0e50ed0": "通用",
++  "b6b62352e12a2cee": "前端强化",
+   "009cca2f3dd7fb4d": "聊天",
+   "057b5e3a90013be0": "差异与 PR",
+   "6cc80e231e32f6d3": "快捷键",
+diff --git a/apps/web/src/routeTree.gen.ts b/apps/web/src/routeTree.gen.ts
+index adae0ab0915696172116e1cda060d39dfb71617e..5de3ead9023ab8a1456e1900b9d54a8c7af0d529 100644
+--- a/apps/web/src/routeTree.gen.ts
++++ b/apps/web/src/routeTree.gen.ts
+@@ -42,6 +42,7 @@ import { Route as ChatSettingsLabsRouteImport } from './routes/_chat.settings.la
+ import { Route as ChatSettingsKeybindingsRouteImport } from './routes/_chat.settings.keybindings'
+ import { Route as ChatSettingsIntegrationsRouteImport } from './routes/_chat.settings.integrations'
+ import { Route as ChatSettingsGeneralRouteImport } from './routes/_chat.settings.general'
++import { Route as ChatSettingsEnhancementsRouteImport } from './routes/_chat.settings.enhancements'
+ import { Route as ChatSettingsDiffsRouteImport } from './routes/_chat.settings.diffs'
+ import { Route as ChatSettingsDiagnosticsRouteImport } from './routes/_chat.settings.diagnostics'
+ import { Route as ChatSettingsDevicesRouteImport } from './routes/_chat.settings.devices'
+@@ -226,6 +227,12 @@ const ChatSettingsGeneralRoute = ChatSettingsGeneralRouteImport.update({
+   path: '/general',
+   getParentRoute: () => ChatSettingsRoute,
+ } as any)
++const ChatSettingsEnhancementsRoute =
++  ChatSettingsEnhancementsRouteImport.update({
++    id: '/enhancements',
++    path: '/enhancements',
++    getParentRoute: () => ChatSettingsRoute,
++  } as any)
+ const ChatSettingsDiffsRoute = ChatSettingsDiffsRouteImport.update({
+   id: '/diffs',
+   path: '/diffs',
+@@ -329,6 +336,7 @@ export interface FileRoutesByFullPath {
+   '/settings/devices': typeof ChatSettingsDevicesRoute
+   '/settings/diagnostics': typeof ChatSettingsDiagnosticsRoute
+   '/settings/diffs': typeof ChatSettingsDiffsRoute
++  '/settings/enhancements': typeof ChatSettingsEnhancementsRoute
+   '/settings/general': typeof ChatSettingsGeneralRoute
+   '/settings/integrations': typeof ChatSettingsIntegrationsRoute
+   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
+@@ -377,6 +385,7 @@ export interface FileRoutesByTo {
+   '/settings/devices': typeof ChatSettingsDevicesRoute
+   '/settings/diagnostics': typeof ChatSettingsDiagnosticsRoute
+   '/settings/diffs': typeof ChatSettingsDiffsRoute
++  '/settings/enhancements': typeof ChatSettingsEnhancementsRoute
+   '/settings/general': typeof ChatSettingsGeneralRoute
+   '/settings/integrations': typeof ChatSettingsIntegrationsRoute
+   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
+@@ -427,6 +436,7 @@ export interface FileRoutesById {
+   '/_chat/settings/devices': typeof ChatSettingsDevicesRoute
+   '/_chat/settings/diagnostics': typeof ChatSettingsDiagnosticsRoute
+   '/_chat/settings/diffs': typeof ChatSettingsDiffsRoute
++  '/_chat/settings/enhancements': typeof ChatSettingsEnhancementsRoute
+   '/_chat/settings/general': typeof ChatSettingsGeneralRoute
+   '/_chat/settings/integrations': typeof ChatSettingsIntegrationsRoute
+   '/_chat/settings/keybindings': typeof ChatSettingsKeybindingsRoute
+@@ -477,6 +487,7 @@ export interface FileRouteTypes {
+     | '/settings/devices'
+     | '/settings/diagnostics'
+     | '/settings/diffs'
++    | '/settings/enhancements'
+     | '/settings/general'
+     | '/settings/integrations'
+     | '/settings/keybindings'
+@@ -525,6 +536,7 @@ export interface FileRouteTypes {
+     | '/settings/devices'
+     | '/settings/diagnostics'
+     | '/settings/diffs'
++    | '/settings/enhancements'
+     | '/settings/general'
+     | '/settings/integrations'
+     | '/settings/keybindings'
+@@ -574,6 +586,7 @@ export interface FileRouteTypes {
+     | '/_chat/settings/devices'
+     | '/_chat/settings/diagnostics'
+     | '/_chat/settings/diffs'
++    | '/_chat/settings/enhancements'
+     | '/_chat/settings/general'
+     | '/_chat/settings/integrations'
+     | '/_chat/settings/keybindings'
+@@ -840,6 +853,13 @@ declare module '@tanstack/react-router' {
+       preLoaderRoute: typeof ChatSettingsGeneralRouteImport
+       parentRoute: typeof ChatSettingsRoute
+     }
++    '/_chat/settings/enhancements': {
++      id: '/_chat/settings/enhancements'
++      path: '/enhancements'
++      fullPath: '/settings/enhancements'
++      preLoaderRoute: typeof ChatSettingsEnhancementsRouteImport
++      parentRoute: typeof ChatSettingsRoute
++    }
+     '/_chat/settings/diffs': {
+       id: '/_chat/settings/diffs'
+       path: '/diffs'
+@@ -953,6 +973,7 @@ interface ChatSettingsRouteChildren {
+   ChatSettingsDevicesRoute: typeof ChatSettingsDevicesRoute
+   ChatSettingsDiagnosticsRoute: typeof ChatSettingsDiagnosticsRoute
+   ChatSettingsDiffsRoute: typeof ChatSettingsDiffsRoute
++  ChatSettingsEnhancementsRoute: typeof ChatSettingsEnhancementsRoute
+   ChatSettingsGeneralRoute: typeof ChatSettingsGeneralRoute
+   ChatSettingsIntegrationsRoute: typeof ChatSettingsIntegrationsRoute
+   ChatSettingsKeybindingsRoute: typeof ChatSettingsKeybindingsRoute
+@@ -984,6 +1005,7 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
+   ChatSettingsDevicesRoute: ChatSettingsDevicesRoute,
+   ChatSettingsDiagnosticsRoute: ChatSettingsDiagnosticsRoute,
+   ChatSettingsDiffsRoute: ChatSettingsDiffsRoute,
++  ChatSettingsEnhancementsRoute: ChatSettingsEnhancementsRoute,
+   ChatSettingsGeneralRoute: ChatSettingsGeneralRoute,
+   ChatSettingsIntegrationsRoute: ChatSettingsIntegrationsRoute,
+   ChatSettingsKeybindingsRoute: ChatSettingsKeybindingsRoute,
+diff --git a/apps/web/src/routes/_chat.settings.enhancements.tsx b/apps/web/src/routes/_chat.settings.enhancements.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..100407e9966ec4f088e715c96826930bf52de05f
+--- /dev/null
++++ b/apps/web/src/routes/_chat.settings.enhancements.tsx
+@@ -0,0 +1,5 @@
++import { createFileRoute } from "@tanstack/react-router";
++import { WorkspaceSettings } from "~/custom-ui/WorkspaceSettings";
++export const Route = createFileRoute("/_chat/settings/enhancements")({
++  component: WorkspaceSettings,
++});
 diff --git a/apps/web/test/fakeEnvironment.ts b/apps/web/test/fakeEnvironment.ts
 index 9f3d33b78a0b0f52600ab255aa3495aa63fbf7eb..83f2ecb7b1b61e4f7feeb75f95c3eddf5fb9de2b 100644
 --- a/apps/web/test/fakeEnvironment.ts

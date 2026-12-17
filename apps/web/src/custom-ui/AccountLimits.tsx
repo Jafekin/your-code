@@ -245,7 +245,7 @@ function LimitsPanel({
           averaged: true,
           driver: pool.driver,
           name: providerClients.get(pool.driver)?.label ?? String(pool.driver),
-          readings: averageReadings(pool),
+          readings: averageReadings(pool, now),
         },
       ]),
   );
@@ -273,6 +273,9 @@ function LimitsPanel({
       name,
       readings: account.limits.windows.map((w) => ({
         id: w.id,
+        kind: w.kind,
+        resetsAt: w.resetsAt,
+        duration: w.windowDurationMins,
         label: w.label,
         used: w.usedPercent,
         count: 1,
@@ -324,6 +327,7 @@ function LimitsPanel({
   );
   const usageBar = bar ? (
     <UsageBar
+      now={now}
       inline={inline}
       chips={chips}
       showUsed={showUsed}

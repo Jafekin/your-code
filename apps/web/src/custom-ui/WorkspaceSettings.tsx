@@ -1,77 +1,125 @@
-import { SettingsSection, SettingsRow } from "~/components/settings/settingsLayout";
+import {
+  SettingsPageContainer,
+  SettingsSection,
+  SettingsRow,
+} from "~/components/settings/settingsLayout";
+import { SidebarNavigationSettings } from "~/components/settings/SidebarNavigationSettings";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectPopup,
+  SelectItem,
+} from "~/components/ui/select";
 import { Button } from "~/components/ui/button";
+import { Badge } from "~/components/ui/badge";
 import { Switch } from "~/components/ui/switch";
-import { defaults, useWorkspaceText, useWorkspacePreferences } from "./preferences";
-
+import {
+  defaults,
+  UI_VERSION,
+  USAGE_LAYOUTS,
+  useWorkspaceText,
+  useWorkspacePreferences,
+} from "./preferences";
 export function WorkspaceSettings() {
   const [prefs, set] = useWorkspacePreferences();
   const copy = useWorkspaceText();
-  const labels = {
-    enabled: copy.enabled,
-    limits: copy.limits,
-    limitsBar: copy.limitsBar,
-    inlineBar: copy.inlineBar,
-    averageLimits: copy.averageLimits,
-    context: copy.context,
-    sideChats: copy.sideChats,
-    agents: copy.agents,
-  };
   const restore = window.desktopBridge?.isCustomFrontend?.()
     ? window.desktopBridge.restoreBundledFrontend
     : undefined;
-  return (
-    <SettingsSection
-      id="workspace-enhancements"
-      title={copy.heading}
-      description={copy.description}
-      headerAction={
-        <Button size="xs" variant="ghost" onClick={() => set(defaults)}>
-          {copy.reset}
-        </Button>
+  const toggle = (
+    key: Exclude<keyof typeof defaults, "usageLayout">,
+    description?: string,
+    off = false,
+  ) => (
+    <SettingsRow
+      devicePreference
+      title={copy[key]}
+      description={description}
+      control={
+        <Switch
+          aria-label={copy[key]}
+          checked={prefs[key]}
+          disabled={(key !== "enabled" && !prefs.enabled) || off}
+          onCheckedChange={(value) => set((prev) => ({ ...prev, [key]: value }))}
+        />
       }
-    >
-      {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
+    />
+  );
+  return (
+    <SettingsPageContainer>
+      <SettingsSection
+        id="workspace-enhancements"
+        title={copy.heading}
+        titleAction={<Badge variant="secondary">{UI_VERSION}</Badge>}
+        description={copy.description}
+        headerAction={
+          <Button size="xs" variant="ghost" onClick={() => set(defaults)}>
+            {copy.reset}
+          </Button>
+        }
+      >
+        {toggle("enabled")}
+      </SettingsSection>
+      <SettingsSection title={copy.threads}>
+        {toggle("notifications", copy.notificationsHint)}
+        {toggle("sideChats", copy.taskHint)}
+        {toggle("unreadSide", undefined, !prefs.sideChats)}
+        {toggle("agents")}
+        {toggle("copySide", copy.copyHint)}
+      </SettingsSection>
+      <SettingsSection title={copy.composer}>
+        {toggle("composerInside", copy.composerHint)}
+        {toggle("context")}
+      </SettingsSection>
+      <SettingsSection title={copy.quota}>
+        {toggle("limits")}
+        {toggle("limitsBar", copy.barHint)}
+        {toggle("inlineBar", copy.inlineHint, !prefs.limitsBar)}
         <SettingsRow
-          key={key}
+          title={copy.usageLayout}
+          description={copy.layoutHint}
           devicePreference
-          title={labels[key]}
-          description={
-            key === "averageLimits"
-              ? copy.averageHint
-              : key === "limitsBar"
-                ? copy.barHint
-                : key === "inlineBar"
-                  ? copy.inlineHint
-                  : key === "sideChats"
-                    ? copy.taskHint
-                    : undefined
-          }
           control={
-            <Switch
-              aria-label={labels[key]}
-              checked={prefs[key]}
-              disabled={
-                (key !== "enabled" && !prefs.enabled) ||
-                (key === "inlineBar" && !prefs.limitsBar) ||
-                (key === "averageLimits" && !prefs.limits && !prefs.limitsBar)
-              }
-              onCheckedChange={(checked) => set((prev) => ({ ...prev, [key]: checked }))}
-            />
+            <Select
+              value={prefs.usageLayout}
+              disabled={!prefs.enabled || !prefs.limitsBar}
+              onValueChange={(usageLayout) => {
+                if (usageLayout) set((prev) => ({ ...prev, usageLayout }));
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={copy.usageLayout} className="w-full sm:w-52">
+                <SelectValue>{copy.layouts[prefs.usageLayout]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {USAGE_LAYOUTS.map((layout) => (
+                  <SelectItem key={layout} value={layout}>
+                    {copy.layouts[layout]}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
           }
         />
-      ))}
+        {toggle("averageLimits", copy.averageHint, !prefs.limits && !prefs.limitsBar)}
+      </SettingsSection>
+      <SettingsSection title={copy.nav} description={copy.navHint}>
+        <SidebarNavigationSettings />
+      </SettingsSection>
       {restore && (
-        <SettingsRow
-          devicePreference
-          title={copy.restore}
-          description={copy.warning}
-          control={
-            <Button size="sm" variant="outline" onClick={() => void restore()}>
-              {copy.reload}
-            </Button>
-          }
-        />
+        <SettingsSection title={copy.restore}>
+          <SettingsRow
+            devicePreference
+            title={copy.restore}
+            description={copy.warning}
+            control={
+              <Button size="sm" variant="outline" onClick={() => void restore()}>
+                {copy.reload}
+              </Button>
+            }
+          />
+        </SettingsSection>
       )}
-    </SettingsSection>
+    </SettingsPageContainer>
   );
 }
