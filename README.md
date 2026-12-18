@@ -1,46 +1,148 @@
-<p align="center"><img src="apps/web/public/icon-192x192.png" alt="" width="76"></p>
-<h1 align="center">Your Code</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.webp" />
+    <img width="100%" alt="Your Code：把 T3 Code 桌面端改成顺手的样子。右侧示意底栏 80%/90% 额度变色提醒与主对话到侧聊的跨对话引用。" src="assets/readme/banner-light.webp" />
+  </picture>
+</p>
 
-**Your Code 是基于 [T3 Code v0.1.16](https://github.com/pingdotgg/t3code/tree/v0.1.16) 的非官方自定义前端。** 与 T3 Tools, Inc. 无隶属关系，未经其背书，也不由其维护。
+<p align="center">
+  <a href="https://github.com/iccsPr1nce/your-code/releases/download/v0.3.3/Your-Code-v0.3.3.zip"><b>下载 v0.3.3 前端 ZIP</b></a> |
+  <a href="https://github.com/iccsPr1nce/your-code/releases">版本记录</a> |
+  <a href="WORKSPACE-UI.md">使用指南</a> |
+  <a href="#从源码构建">从源码构建</a> |
+  <a href="#quick-start">Quick Start (EN)</a>
+</p>
 
-Your Code is an unofficial custom frontend for T3 Code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+<p align="center">
+  <a href="https://github.com/iccsPr1nce/your-code/releases/tag/v0.3.3"><img src="https://img.shields.io/badge/Release-v0.3.3-0d9488" alt="Release v0.3.3" /></a>
+  <a href="https://github.com/pingdotgg/t3code/tree/v0.1.16"><img src="https://img.shields.io/badge/T3%20Code-v0.1.16-334155" alt="Based on T3 Code v0.1.16" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb" alt="MIT License" /></a>
+</p>
 
-[下载 v0.3.3 前端 ZIP](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.3/Your-Code-v0.3.3.zip) · [版本记录](https://github.com/iccsPr1nce/your-code/releases) · [使用指南](WORKSPACE-UI.md)
+> 当前源码为 v0.3.4。上方 v0.3.3 下载包尚未包含额度窗口固定、底栏账户隐藏和 AI 项目图标。
 
-## 欢迎 DIY 你的前端
+<h3 align="center">基于 T3 Code v0.1.16 的非官方自定义前端，按你的习惯重排工作台。</h3>
 
-你希望打开工作台时，第一眼看到什么？也许是每个 Agent 还剩多少额度，也许是刚刚跑完、等你查看的那几个会话。每个人都有自己的习惯，这也是它叫 **Your Code** 的原因。
+<p align="center">
+  在不改动上游程序的前提下，给桌面端补上额度底栏与变色提醒、侧聊和子任务入口、主侧聊双向引用、输入框用量环与 AI 项目图标。设置即时生效，随时可以切回官方前端。
+</p>
 
-想先试试不同的布局？在 **设置 → 前端强化** 里就能调整额度栏、会话排序和输入框控件，改完马上生效。
+<p align="center">
+  <sub>非官方项目，与 T3 Tools, Inc. 无隶属关系，未经其背书，也不由其维护。<br />Unofficial custom frontend for T3 Code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</sub>
+</p>
 
-想自己动手做一版？欢迎 Fork 这个仓库！可以从 [底栏样式](apps/web/src/custom-ui/usage-toolbar.css) 改起，换上[自己的图标](apps/web/public)，或者在 [前端组件目录](apps/web/src/custom-ui) 里做一个你一直想要的小功能。改好后，按[从源码构建](#从源码构建)的步骤生成前端，再用桌面端加载它。
+<p align="center">
+  <img width="100%" alt="主对话里划选「没给初始值」弹出引用、在当前侧聊中提问、在新侧聊中提问，右侧是由这段引用开出的侧聊；左侧同时展示 AI 项目图标、侧聊 1 入口、5% 上下文用量环与左下角额度栏" src="assets/readme/showcase-main.webp" />
+  <br />
+  <sub>主对话选中回复即可追问到右侧侧聊；会话卡片的「侧聊 1」、项目名前的 AI 图标、输入框里的 5% 用量环与左下角额度栏均为 Your Code 新增。以下图例只展示本仓库改动，T3 Code 原有界面不再重复介绍。</sub>
+</p>
 
-做出了顺手的界面，欢迎在 [Issues](https://github.com/iccsPr1nce/your-code/issues) 里晒张截图，聊聊你的设计。也欢迎提交 PR，把好点子分享给大家。
+## 界面改进
+
+<table>
+  <tr>
+    <td width="50%">
+      <img width="100%" alt="会话卡片底部的「侧聊 1」入口与展开后的固定列表，以及侧栏顶部的通知排序铃铛" src="assets/readme/feature-sidechat.webp" />
+      <br />
+      <sub><b>侧聊与子任务入口。</b>会话卡片悬停预览、点击固定，蓝点表示运行中，绿点表示完成待查看；侧栏顶部铃铛可切换通知优先排序。</sub>
+    </td>
+    <td width="50%">
+      <img width="100%" alt="侧栏底部额度栏、多环境筛选弹窗，以及额度栏布局、80%/90% 变色提醒和按服务商平均设置" src="assets/readme/feature-quota.webp" />
+      <br />
+      <sub><b>额度底栏与变色提醒。</b>支持筛选环境、排序 Agent、五种布局与拖动调高；已用达到 80% 显示黄底深色字，达到 90% 显示红底白字。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img width="100%" alt="输入框内嵌当前工作副本、分支和权限控件，以及 5% 上下文用量环悬停显示 token 明细" src="assets/readme/feature-composer.webp" />
+      <br />
+      <sub><b>输入框用量环与内嵌控件。</b>悬停查看总量、输入、缓存和输出 token；环境、工作副本、分支和权限直接收进输入框。</sub>
+    </td>
+    <td width="50%">
+      <img width="100%" alt="AI 生成的项目图标显示在侧栏会话卡片、顶部面包屑和项目选择器列表中" src="assets/readme/feature-icons.webp" />
+      <br />
+      <sub><b>AI 项目图标。</b>可手动生成 256×256 图标，新建项目时自动生成默认关闭，缓存在本机 IndexedDB，不往仓库写文件。</sub>
+    </td>
+  </tr>
+</table>
+
+**引用与批注。** 在主对话里选中助手回复，可以选「在当前侧聊中提问」或「在新侧聊中提问」；在侧聊里选中回复，也能「引用到主对话」，或者点标题旁的「复制侧聊链接」粘贴到其他会话里引用。跨对话引用只追加到目标输入框，保留原有草稿、不自动发送，并支持附带批注。对话里的自包含 HTML 报告也能直接划选文字引用，点引用可跳回报告对应位置。
+
+**会话与通知排序。** 点侧栏标题右侧的铃铛即可切换通知排序：未读的完成会话排在最前，运行中的排在后面。打开未读完成会话后，卡片会先留在优先区，切到其他会话时再按原有规则归位。Windows 上的会话完成横幅默认按系统设置的时长自动收起，也可以在设置里切回常驻。
+
+**额度监控与底栏布局。** 点击账户明细里的额度窗口可固定到底栏，再点一次恢复自动选择。也可单独隐藏某个账户。侧栏和底部工具行展示各账户的剩余额度和重置倒计时，点开可筛选只统计哪几台机器、手动刷新或调整 Agent 显示顺序，也支持按服务商查看各账户的等权平均值。额度栏默认与工具图标同行，也可移到工具图标上方或下方；单独成行时拖动上边缘调整高度，双击恢复自动高度。
+
+**输入框增强。** 右下角用量环实时反映当前上下文占比，悬停时展示已用/上限 token、输入、缓存、输出与自动压缩阈值。环境、工作树、分支和权限控件直接嵌在输入框内，不再多占一行。
+
+**AI 项目图标。** 右键项目可手动生成图标。「新建项目自动生成」默认关闭，可在「设置 → 前端强化 → 项目图标生成」中开启。默认复用已登录的 Codex 调用 OpenAI 生图，也可以切换直连 OpenAI Images、OpenAI Chat 或 Gemini 接口。图标只缓存在本机 IndexedDB，远程 SSH 项目同样可用；需要更换或清除时，可以在开启文件夹式侧栏后右键项目文件夹点「AI 生成图标」，或在「设置 → 项目 → 项目图标」里操作。
+
+<details>
+<summary>查看「设置 → 前端强化」完整配置截图（会话与通知 / 额度与底栏 / AI 图标生成）</summary>
+<br />
+<p>
+  <img src="assets/readme/settings-sessions.webp" width="100%" alt="设置 → 前端强化：总开关，以及会话与通知、输入框分组下的各项开关" />
+</p>
+<p>
+  <img src="assets/readme/settings-quota.webp" width="100%" alt="设置 → 前端强化 → 额度与底栏：额度来源、Agent 显示顺序、额度栏布局、变色提醒、按服务商平均" />
+</p>
+<p>
+  <img src="assets/readme/settings-icons.webp" width="100%" alt="设置 → 前端强化 → 项目图标生成与单个项目的重新生成/清除操作，项目路径已打码" />
+</p>
+</details>
+
+每个开关的完整行为说明写在 [使用指南](WORKSPACE-UI.md) 里。
 
 ## 安装
 
-1. 在 Releases 下载 **Your-Code-v0.3.3.zip**，完整解压到一个可以长期保留的目录。GitHub 自动生成的 Source code 压缩包仅供开发。
-2. 保存草稿，在支持自定义前端的 T3 Code 桌面版中打开 **View → Use Custom Frontend…**。Windows 可按 Alt 显示菜单，macOS 使用顶部菜单。
-3. 选择直接包含 `index.html` 和 `assets` 的文件夹。自定义前端可访问客户端数据和功能，请核实来源后再选择 **Trust and Use**。
-4. 打开 **设置 → 前端强化**。偏好保存在本机，发行包不带个人配置。遇到兼容问题可从 **View → Restore Bundled Frontend** 恢复内置前端。
+1. 前往 [Releases](https://github.com/iccsPr1nce/your-code/releases) 下载 **[Your-Code-v0.3.3.zip](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.3/Your-Code-v0.3.3.zip)**，完整解压到一个长期保留的目录。
+2. 先保存还没发送的草稿，在支持自定义前端的 T3 Code 桌面版里打开 **View → Use Custom Frontend…**（Windows 按 `Alt` 显示菜单，macOS 用顶部菜单）。
+3. 选中直接包含 `index.html` 和 `assets` 的文件夹。自定义前端能访问客户端的数据和功能，确认来源可信后再点 **Trust and Use**。
+4. 打开 **设置 → 前端强化** 按需调整开关。所有偏好只存在本机，发行包不带任何个人配置。
 
-## 功能
-
-- **额度监控**　筛选环境、排序 Agent、按账户查看或按服务商平均。可选五种布局，已用达到 80% 和 90% 时分别以黄底深色字、红底白字提醒。
-- **额度栏位置**　可与工具图标同行，也可放在上方或下方。独立显示时拖动上边缘调整高度，双击恢复自动高度。
-- **会话管理**　通知排序优先展示待查看和运行中的会话。打开未读的完成会话后，卡片留在优先区，切换会话时再归位。侧聊、子任务可从会话卡片展开。
-- **Windows 通知**　会话完成横幅默认按系统设置的时长收起，可在「前端强化」里切回常驻。
-- **输入框**　悬停查看上下文用量，直接操作环境、工作树、分支和权限控件。
-- **引用和批注**　主对话与侧聊互相引用，可复制侧聊链接。在自包含 HTML 报告中选择文字即可引用，支持回跳。
-- **AI 项目图标**　可手动生成方形图标，新建项目自动生成默认关闭。支持已登录的 Codex 和直连 OpenAI / Gemini API，图标只保存在本地。
+> [!NOTE]
+> GitHub 自动生成的 `Source code` 压缩包只用于源码开发，不能直接加载。遇到兼容问题或想切回原版，随时通过 **View → Restore Bundled Frontend** 恢复内置前端。
 
 ## Quick start
 
-Download the built ZIP from Releases and extract it. In T3 Code Desktop, choose **View → Use Custom Frontend…** and select the folder containing `index.html`. Only trust builds you have verified. To undo, choose **View → Restore Bundled Frontend**. This version targets desktop v0.1.16.
+Download **[Your-Code-v0.3.3.zip](https://github.com/iccsPr1nce/your-code/releases/download/v0.3.3/Your-Code-v0.3.3.zip)** from [Releases](https://github.com/iccsPr1nce/your-code/releases) and extract it to a permanent folder. In T3 Code Desktop, choose **View → Use Custom Frontend…** and select the folder containing `index.html`. Only trust builds you have verified. To undo at any time, choose **View → Restore Bundled Frontend**. This release targets desktop `v0.1.16`.
+
+## 工作原理与自定义
+
+这个仓库不拷贝整份 T3 Code 代码，只维护新增的 React 组件、品牌资源和一份面向固定上游版本的最小补丁。构建时把它们叠加到干净的上游检出里，产出独立的静态前端目录：
+
+```mermaid
+flowchart LR
+    T3["T3 Code v0.1.16<br/>干净上游源码"] --> Apply["apply.py<br/>叠加补丁与资源"]
+    Patch["integration.patch<br/>最小接入改动"] --> Apply
+    Custom["apps/web/src/custom-ui<br/>增强组件与品牌图标"] --> Apply
+    Apply --> Build["pnpm build<br/>apps/web/dist"]
+    Build --> Desktop(["T3 Code 桌面端<br/>Use Custom Frontend…"])
+
+    style T3 fill:#1e293b,stroke:#64748b,color:#f8fafc
+    style Patch fill:#1e293b,stroke:#64748b,color:#f8fafc
+    style Custom fill:#0d9488,stroke:#54dfca,color:#ffffff
+    style Apply fill:#334155,stroke:#94a3b8,color:#f8fafc
+    style Build fill:#1e293b,stroke:#64748b,color:#f8fafc
+    style Desktop fill:#0f172a,stroke:#54dfca,color:#f8fafc
+```
+
+如果你想 Fork 后改成自己的版本，通常只需关注下面几处文件：
+
+| 路径 | 说明 |
+| --- | --- |
+| [`apps/web/src/custom-ui/`](apps/web/src/custom-ui) | 新增的增强组件、状态逻辑、样式与中英文词条（底栏样式见 [`usage-toolbar.css`](apps/web/src/custom-ui/usage-toolbar.css)） |
+| [`apps/web/public/`](apps/web/public) | 应用图标、favicon 与 `manifest.webmanifest` |
+| [`apps/web/src/components/`](apps/web/src/components) | 替换上游的品牌文字与图标组件 |
+| [`integration.patch`](integration.patch) | 接入 T3 Code `v0.1.16` 的最小补丁 |
+| [`apply.py`](apply.py) | 把补丁和 `apps/` 叠加到干净上游检出的脚本 |
+| [`WORKSPACE-UI.md`](WORKSPACE-UI.md) | 各项开关与交互细则的使用指南 |
+| [`assets/readme/`](assets/readme) | README 展示图与双主题横幅 |
+
+改好后按下方步骤编译并在桌面端加载即可。如果做出了顺手的新布局或小功能，欢迎到 [Issues](https://github.com/iccsPr1nce/your-code/issues) 贴张截图，或者直接提 PR。
 
 ## 从源码构建
 
-仓库保存增强组件、品牌资源和针对固定上游版本的补丁。使用 Git、Node.js 26.14.0、pnpm 12.26.0 和 Python 3。在此仓库根目录执行以下命令，创建全新的构建目录。
+需要 Git、`Node.js 26.14.0`、`pnpm 12.26.0` 和 Python 3。在本仓库根目录执行以下命令，会新建一个干净的构建目录：
 
 ```sh
 git clone --depth 1 --branch v0.1.16 https://github.com/pingdotgg/t3code.git ../your-code-build
@@ -51,8 +153,22 @@ cd apps/web
 pnpm run build
 ```
 
-成品目录为 `apps/web/dist`。构建桌面前端时保留默认连接设置，请勿配置 `VITE_HTTP_URL` 或 `VITE_WS_URL`。发布时排除源映射、`.vite` 和 `.well-known`，保留 LICENSE 和第三方许可清单。
+构建产物位于 `apps/web/dist`。打包桌面端自定义前端时保留默认连接设置，不要配置 `VITE_HTTP_URL` 或 `VITE_WS_URL`。如需对外发布，请去掉源映射、`.vite` 和 `.well-known`，并保留 `LICENSE` 与第三方许可清单。
+
+## 常见问题
+
+**会修改我的会话历史或 T3 Code 原生配置吗？**<br />
+不会。Your Code 只替换前端展示层，所有「前端强化」开关与偏好保存在本机浏览器存储里，关闭总开关即可隐藏全部新增界面并保留原设置。
+
+**升级 T3 Code 后不兼容，或者不想用了怎么恢复？**<br />
+在桌面端菜单点击 **View → Restore Bundled Frontend**（Windows 按 `Alt` 呼出菜单）即可切回内置前端。即使页面本身无法打开，桌面菜单依然可用。
+
+**AI 项目图标会往代码目录里写文件吗？**<br />
+不会。图标只保存在本机 IndexedDB 中，不会改动项目目录或 Git 工作区，远程 SSH 项目也可以正常显示。
+
+**使用 AI 项目图标必须自己配置 API Key 吗？**<br />
+默认不需要。只要本机或已关联环境里登录了 Codex，就能直接复用 Codex 调用 OpenAI 生图；如需直连 OpenAI 或 Gemini 接口，也可以在设置里切换并填入自己的 Key。
 
 ## 许可
 
-代码采用 [MIT](LICENSE) 许可。上游商标与品牌素材另受[上游品牌政策](https://github.com/pingdotgg/t3code/blob/v0.1.16/TRADEMARK.md)约束。v0.0.1 至 v0.2.0 标签记录早期开发补丁，首个公开发行包为 v0.3.0。
+代码采用 [MIT](LICENSE) 许可。上游商标和品牌素材另受 [T3 Code 上游品牌政策](https://github.com/pingdotgg/t3code/blob/v0.1.16/TRADEMARK.md) 约束。`v0.0.1` 至 `v0.2.0` 标签记录的是早期开发补丁，首个公开发行包为 `v0.3.0`。
