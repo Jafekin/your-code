@@ -22,6 +22,17 @@ export function unreadResult(t: EnvironmentThreadShell, visits: Visits) {
   // null is an explicit never-visited watermark. Undefined belongs to legacy environments.
   return t.lastVisitedAt === null || hasUnseenCompletion({ latestRun: t.latestRun, lastVisitedAt });
 }
+// Resolve activity once per row. Reading a thread does not change its activity.
+export function byRecentActivity(threads: readonly EnvironmentThreadShell[]) {
+  return threads
+    .map((thread) => ({
+      thread,
+      at: Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt) || 0,
+    }))
+    .sort((a, b) => b.at - a.at)
+    .map(({ thread }) => thread);
+}
+
 export function usePriorityThreads(
   pinned: readonly EnvironmentThreadShell[],
   active: readonly EnvironmentThreadShell[],
@@ -73,9 +84,6 @@ export function usePriorityThreads(
       running.push(t);
   }
   if (nextHeld !== held) setHeld(nextHeld);
-  const when = (t: EnvironmentThreadShell) =>
-    Date.parse(resolveThreadActivityTimestamp(t) ?? t.createdAt);
-  const newest = (a: EnvironmentThreadShell, b: EnvironmentThreadShell) => when(b) - when(a);
-  const threads = enabled ? [...pending.sort(newest), ...running.sort(newest)] : [];
+  const threads = enabled ? [...byRecentActivity(pending), ...byRecentActivity(running)] : [];
   return { threads, keys: new Set(threads.map(key)), unread };
 }

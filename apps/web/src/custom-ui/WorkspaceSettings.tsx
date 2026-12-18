@@ -70,6 +70,35 @@ export function WorkspaceSettings() {
       </SettingsSection>
       <SettingsSection title={copy.threads}>
         {toggle("notifications", copy.notificationsHint)}
+        <SettingsRow
+          title={copy.notificationOrder}
+          description={copy.notificationOrderHints[prefs.notificationOrder]}
+          devicePreference
+          control={
+            <Select<keyof typeof copy.notificationOrders>
+              value={prefs.notificationOrder}
+              disabled={!prefs.enabled || !prefs.notifications}
+              onValueChange={(notificationOrder) => {
+                if (notificationOrder) set((prev) => ({ ...prev, notificationOrder }));
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={copy.notificationOrder}
+                className="w-full sm:w-52"
+              >
+                <SelectValue>{copy.notificationOrders[prefs.notificationOrder]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {(["original", "recent"] as const).map((order) => (
+                  <SelectItem key={order} value={order}>
+                    {copy.notificationOrders[order]}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
         {isWindowsPlatform(navigator.platform) &&
           toggle("autoHideCompletions", copy.autoHideCompletionsHint)}
         {toggle("sideChats", copy.taskHint)}
