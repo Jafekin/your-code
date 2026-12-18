@@ -113,5 +113,13 @@
   "later": "Move later",
   "restoreOrder": "Reset order",
   "noAgents": "No agents available to sort",
-  "generateAiIcon": "Generate AI icon"
+  "generateAiIcon": "Generate AI icon",
+  "pinWindowHint": "Click to show this window in the bottom bar",
+  "unpinWindowHint": "Pinned to the bottom bar (click again for automatic)",
+  "hideInBar": "Hide",
+  "hiddenInBar": "Hidden",
+  "hideInBarHint": "Hide this account from the bottom bar",
+  "showInBarHint": "Show this account in the bottom bar",
+  "resetBarSelection": "Reset",
+  "resetBarSelectionHint": "Reset bottom bar quota selection"
 }
