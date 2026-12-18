@@ -494,7 +494,11 @@ describe("project-icon-gen generator", () => {
       createdAt: new Date().toISOString(),
     };
     const first = { ...newProject, id: "p-first", workspaceRoot: "/work/first" };
-    markProjectCreated({ projectId: first.id, workspaceRoot: first.workspaceRoot, title: first.title });
+    markProjectCreated({
+      projectId: first.id,
+      workspaceRoot: first.workspaceRoot,
+      title: first.title,
+    });
     expect(await handleProjectsSnapshot([first], { repoFaviconDelayMs: 0 })).toEqual([]);
     expect(peakActive).toBe(0);
     expect((await generateProjectIcon(first, { source: "manual", silent: true })).ok).toBe(true);
