@@ -112,5 +112,6 @@
   "earlier": "向前移动",
   "later": "向后移动",
   "restoreOrder": "恢复默认顺序",
-  "noAgents": "暂无可排序的 Agent"
+  "noAgents": "暂无可排序的 Agent",
+  "generateAiIcon": "AI 生成图标"
 }

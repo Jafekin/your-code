@@ -112,5 +112,6 @@
   "earlier": "Move earlier",
   "later": "Move later",
   "restoreOrder": "Reset order",
-  "noAgents": "No agents available to sort"
+  "noAgents": "No agents available to sort",
+  "generateAiIcon": "Generate AI icon"
 }

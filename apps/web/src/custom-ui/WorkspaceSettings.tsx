@@ -1,3 +1,4 @@
+import { ProjectIconGenSettingsSection } from "./project-icon-gen/ProjectIconGenSettingsSection";
 import { UsageSourceSettings } from "./UsageSourceSettings";
 import {
   SettingsPageContainer,
@@ -147,6 +148,7 @@ export function WorkspaceSettings() {
       <SettingsSection title={copy.nav} description={copy.navHint}>
         <SidebarNavigationSettings />
       </SettingsSection>
+      <ProjectIconGenSettingsSection />
       {restore && (
         <SettingsSection title={copy.restore}>
           <SettingsRow
