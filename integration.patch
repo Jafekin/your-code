@@ -131,7 +131,7 @@ index bb326051109e4814bdfa389758b4b79b0177f2f9..6781fe01b8ae8fc2c7bfbc2b6090f915
            threadId={threadId}
            {...(draftId ? { draftId } : {})}
 diff --git a/apps/web/src/components/ChatView.browser.test.tsx b/apps/web/src/components/ChatView.browser.test.tsx
-index c7a76338040dbb82b934eadc26a791c8c4f914d2..582bab0d55fdba2b5c6afbaed2dab68eb1fa1975 100644
+index c7a76338040dbb82b934eadc26a791c8c4f914d2..d76d2e6d99532fc55f8e382ff331a396b589760a 100644
 --- a/apps/web/src/components/ChatView.browser.test.tsx
 +++ b/apps/web/src/components/ChatView.browser.test.tsx
 @@ -1,14 +1,19 @@
@@ -164,7 +164,7 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..582bab0d55fdba2b5c6afbaed2dab68e
    ENVIRONMENT_ID,
    PROJECT_ID,
    answerRpc,
-@@ -93,6 +100,577 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
+@@ -93,6 +100,647 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
  });
  
@@ -419,6 +419,76 @@ index c7a76338040dbb82b934eadc26a791c8c4f914d2..582bab0d55fdba2b5c6afbaed2dab68e
 +  expect(dispatchedCommands().some((c) => c.type === "message.dispatch")).toBe(false);
 +  expect(collectAssistantCitations(readComposerDraftPrompt(sideRef) ?? "")).toHaveLength(1);
 +});
++
++it.each(["keep", "archive", "draft"] as const)(
++  "promotes a side chat into a separate main thread (%s)",
++  async (mode) => {
++    await page.viewport(1450, 900);
++    const key = "local:workspace-ui:v1";
++    const previous = localStorage.getItem(key);
++    using cleanup = new DisposableStack();
++    cleanup.defer(() => {
++      if (previous === null) localStorage.removeItem(key);
++      else localStorage.setItem(key, previous);
++    });
++    localStorage.setItem(
++      key,
++      JSON.stringify({
++        enabled: true,
++        limits: false,
++        context: true,
++        sideChats: true,
++        agents: true,
++        ...(mode === "keep" ? {} : { archivePromotedSide: true }),
++      }),
++    );
++    const parent = threadWithHistory("promote-parent-" + mode, 1);
++    const side = { ...threadWithHistory("promote-side-" + mode, 2), sideChatOf: parent.id };
++    const empty = { ...threadWithHistory("empty-" + mode, 0), sideChatOf: parent.id };
++    using _environment = installFakeEnvironment([parent, side, empty], { acceptCommands: true });
++    __setClientSettingsForTests({
++      ...DEFAULT_CLIENT_SETTINGS,
++      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
++    });
++    const mainRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
++    const sideRef = scopeThreadRef(ENVIRONMENT_ID, side.id);
++    const router = getRouter(
++      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
++    );
++    await router.load();
++    await using _app = await render(<AppRoot router={router} />, { router: false });
++    await expect.element(page.getByText(`Answer 0 for ${parent.id}.`)).toBeVisible();
++    const button = page.getByRole("button", { name: "Promote to main thread", exact: true });
++    await act(() => {
++      useRightPanelStore.getState().openThread(mainRef, empty.id);
++    });
++    await expect.element(button).toHaveAttribute("aria-disabled", "true");
++    await act(() => {
++      if (mode === "draft") useComposerDraftStore.getState().setPrompt(sideRef, "unsent");
++      useRightPanelStore.getState().openThread(mainRef, side.id);
++    });
++    await expect.element(button).toHaveAttribute("aria-disabled", "false");
++    await button.click();
++    const fork = () => dispatchedCommands().find((c) => c.type === "thread.fork");
++    await expect.poll(fork).toBeDefined();
++    const created = fork()!;
++    expect(created.sourceThreadId).toBe(side.id);
++    expect(created.targetThreadId).not.toBe(side.id);
++    expect(created.sideChat).not.toBe(true);
++    expect(created.sourcePoint).toEqual({ type: "run", runId: side.runs.at(-1)!.id });
++    await expect
++      .poll(() => router.state.location.pathname)
++      .toBe(`/${ENVIRONMENT_ID}/${created.targetThreadId}`);
++    const archived = () =>
++      dispatchedCommands()
++        .filter((c) => c.type === "thread.archive")
++        .map((c) => c.threadId);
++    if (mode === "archive") await expect.poll(archived).toEqual([side.id]);
++    else expect(archived()).toEqual([]);
++    if (mode === "draft") expect(readComposerDraftPrompt(sideRef)).toBe("unsent");
++    expect(dispatchedCommands().some((c) => c.type === "message.dispatch")).toBe(false);
++  },
++);
 +
 +it("positions and resizes the standalone usage bar without moving the bottom toolbar", async () => {
 +  using styles = quoteLayout();
@@ -2102,19 +2172,224 @@ index d883b2bb38fbc0e82a69e37695410744c3b47c5d..8cfb11f0011f63d1f247862f3990698e
          )
        : undefined;
 diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
-index f4b8a1f37be99f0b2fcf8819a3c8fde4f4fde35f..bafab03fdf65b836480f059f7727788f32eabc67 100644
+index f4b8a1f37be99f0b2fcf8819a3c8fde4f4fde35f..9527afe094e573458b23e3b12333058ac423c1f2 100644
 --- a/apps/web/src/components/chat/SideThreadPane.tsx
 +++ b/apps/web/src/components/chat/SideThreadPane.tsx
-@@ -1,3 +1,7 @@
+@@ -1,3 +1,14 @@
 +import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 +import { copyThreadReference } from "~/lib/copyThreadReference";
 +import { configuredHostedAppUrl } from "~/hostedPairing";
 +import { useWorkspacePreferences, useWorkspaceText } from "~/custom-ui/preferences";
++import { useRouter } from "@tanstack/react-router";
++import {
++  threadRuntimeIsActive,
++  type EnvironmentThreadShell,
++} from "@t3tools/client-runtime/state/models";
++import { newThreadId } from "~/lib/utils";
++import { useThreadActions } from "../../hooks/useThreadActions";
  import { useAtomValue } from "@effect/atom-react";
  import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
  import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
-@@ -208,6 +212,8 @@ export default function SideThreadPane(props: {
+@@ -20,11 +31,22 @@ import {
+ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+ import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
+ import { T, useGT, useMessages } from "gt-react";
+-import { ArrowLeftIcon, ArrowUpRightIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
++import {
++  ArrowLeftIcon,
++  ArrowUpRightIcon,
++  GitForkIcon,
++  SquareIcon,
++  Trash2Icon,
++  XIcon,
++} from "lucide-react";
+ import { useEffect, useState, type ReactNode } from "react";
+ 
+ import { useClosedViewStore } from "../../closedViewStore";
+-import { useComposerDraftStore } from "../../composerDraftStore";
++import {
++  composerDraftHasUserContent,
++  resolveComposerDraftKey,
++  useComposerDraftStore,
++} from "../../composerDraftStore";
+ import { ComposerHandleContext } from "../../composerHandleContext";
+ import { useClientSettings } from "../../hooks/useSettings";
+ import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
+@@ -33,16 +55,23 @@ import { readLocalApi } from "../../localApi";
+ import {
+   hostRightPanel,
+   rightPanelHostRef,
++  selectActiveRightPanelSurface,
+   type ThreadSurface,
+   useRightPanelStore,
+ } from "../../rightPanelStore";
+-import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
++import {
++  readThreadShell,
++  waitForThreadShell,
++  useQuietThreadProjection,
++  useQuietThreadShell,
++} from "../../state/entities";
+ import { useEnvironmentProviders } from "../../state/environments";
+ import { orchestrationEnvironment } from "../../state/orchestration";
+ import { useEnvironmentScope } from "../../state/session";
+ import { useEnvironmentShellStatus } from "../../state/shell";
+ import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
+ import {
++  buildThreadRouteParams,
+   isThreadRouteSnapshotAuthoritative,
+   resolveThreadRouteRenderState,
+ } from "../../threadRoutes";
+@@ -66,6 +95,144 @@ import {
+ } from "./threadSubagentsPanel.logic";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
++function canPromoteSideChat(shell: EnvironmentThreadShell | null) {
++  return (
++    shell?.lineage.sideChat === true &&
++    !shell.archivedAt &&
++    !shell.deletedAt &&
++    shell.latestRun?.status === "completed" &&
++    !threadRuntimeIsActive(shell.runtime) &&
++    !shell.hasPendingApprovals &&
++    !shell.hasPendingUserInput &&
++    !shell.pendingSubagentRequest &&
++    !shell.remoteWorking &&
++    !shell.runningSubagentCount &&
++    shell.pendingBackgroundTasks.length === 0
++  );
++}
++
++function PromoteSideChatButton({
++  parentRef,
++  surface,
++  shell,
++  available,
++  busy,
++  setBusy,
++  autoArchive,
++}: {
++  parentRef: ScopedThreadRef;
++  surface: ThreadSurface;
++  shell: EnvironmentThreadShell | null;
++  available: boolean;
++  busy: boolean;
++  setBusy: (busy: boolean) => void;
++  autoArchive: boolean;
++}) {
++  const copy = useWorkspaceText();
++  const router = useRouter();
++  const fork = useAtomCommand(threadEnvironment.forkFromRun, { reportFailure: false });
++  const { archiveThread } = useThreadActions();
++  const source = scopeThreadRef(parentRef.environmentId, surface.threadId);
++  const disabled = !available
++    ? copy.promoteUnavailable
++    : !shell?.latestRun
++      ? copy.promoteEmpty
++      : !canPromoteSideChat(shell)
++        ? copy.promoteWait
++        : null;
++
++  const promote = async () => {
++    if (disabled || busy || !shell?.latestRun) return;
++    const runId = shell.latestRun.runId;
++    const current = readThreadShell(source);
++    if (!canPromoteSideChat(current) || current?.latestRun?.runId !== runId) return;
++    const target = scopeThreadRef(source.environmentId, newThreadId());
++    const pathname = (router.state.resolvedLocation ?? router.state.location).pathname;
++    const stillViewing = () =>
++      router.latestLocation.pathname === pathname &&
++      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, parentRef)?.id ===
++        surface.id;
++    setBusy(true);
++    try {
++      const result = await fork({
++        environmentId: source.environmentId,
++        input: {
++          sourceThreadId: source.threadId,
++          targetThreadId: target.threadId,
++          runId,
++          title: shell.title,
++        },
++      });
++      if (result._tag === "Failure") {
++        const error = squashAtomCommandFailure(result);
++        toastManager.add({
++          type: "error",
++          title: copy.promoteFailed,
++          ...(error instanceof Error ? { description: error.message } : {}),
++        });
++        return;
++      }
++      if (!(await waitForThreadShell(target))) {
++        toastManager.add({ type: "info", title: copy.promoteSync });
++        return;
++      }
++      if (stillViewing()) {
++        await router.navigate({
++          to: "/$environmentId/$threadId",
++          params: buildThreadRouteParams(target),
++        });
++      } else {
++        toastManager.add({ type: "success", title: copy.promoteReady });
++      }
++      if (!autoArchive) return;
++      const latest = readThreadShell(source);
++      const drafts = useComposerDraftStore.getState();
++      const draftKey = resolveComposerDraftKey(drafts, source);
++      if (
++        !canPromoteSideChat(latest) ||
++        latest?.latestRun?.runId !== runId ||
++        (draftKey && composerDraftHasUserContent(drafts.draftsByThreadKey[draftKey]))
++      ) {
++        toastManager.add({ type: "info", title: copy.promoteKept });
++        return;
++      }
++      const archived = await archiveThread(source, {
++        onArchived: () => useRightPanelStore.getState().closeSurface(parentRef, surface.id),
++      });
++      if (archived._tag === "Failure") {
++        toastManager.add({ type: "warning", title: copy.promoteArchiveFailed });
++      }
++    } finally {
++      setBusy(false);
++    }
++  };
++  return (
++    <SharedTooltipTrigger
++      side="bottom"
++      label={
++        <div className="grid gap-1">
++          <strong>{copy.promoteAction}</strong>
++          <span>{disabled ?? copy.promoteHint}</span>
++          {!disabled && autoArchive && <span>{copy.archivePromotedHint}</span>}
++        </div>
++      }
++      render={
++        <Button
++          variant={disabled ? "ghost-muted" : "ghost"}
++          size="xs"
++          aria-label={copy.promoteAction}
++          aria-disabled={!!disabled || busy}
++          aria-busy={busy}
++          onClick={() => void promote()}
++        >
++          {busy ? <Spinner size="xs" /> : <GitForkIcon className="size-3.5" />}
++          <span className="hidden @min-[26rem]/side-header:inline">{copy.promoteAction}</span>
++        </Button>
++      }
++    />
++  );
++}
++
+ export function SubagentPaneHeader(props: {
+   readonly title: string;
+   readonly leading?: ReactNode;
+@@ -206,8 +373,11 @@ export default function SideThreadPane(props: {
+   });
+   const confirmThreadDelete = useClientSettings((settings) => settings.confirmThreadDelete);
    const [deleting, setDeleting] = useState(false);
++  const [promoting, setPromoting] = useState(false);
    const [stopping, setStopping] = useState(false);
    // Closing an unused side chat deletes it, which would leave the link unreadable.
 +  const [ui] = useWorkspacePreferences();
@@ -2122,10 +2397,26 @@ index f4b8a1f37be99f0b2fcf8819a3c8fde4f4fde35f..bafab03fdf65b836480f059f7727788f
    const canAddToChat = shell !== null && shell.latestUserMessageAt !== null;
    const addToChat = () => {
      if (!canAddToChat) return;
-@@ -351,6 +357,28 @@ export default function SideThreadPane(props: {
+@@ -347,10 +517,43 @@ export default function SideThreadPane(props: {
+       className="flex h-full min-h-0 flex-col"
+     >
+       {isSideChat ? (
+-        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
++        <div className="@container/side-header flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
            <h2 className="min-w-0 flex-1 truncate text-xs font-medium" dir={textDirection(title)}>
              {title}
            </h2>
++          {ui.enabled && ui.promoteSide && (
++            <PromoteSideChatButton
++              parentRef={parentRef}
++              surface={surface}
++              shell={shell}
++              available={canOperate && bootstrapComplete && !deleting}
++              busy={promoting}
++              setBusy={setPromoting}
++              autoArchive={ui.archivePromotedSide}
++            />
++          )}
 +          {ui.enabled && ui.copySide && (
 +            <SharedTooltipTrigger
 +              side="bottom"
@@ -2151,6 +2442,15 @@ index f4b8a1f37be99f0b2fcf8819a3c8fde4f4fde35f..bafab03fdf65b836480f059f7727788f
            <SharedTooltipTrigger
              render={
                <Button
+@@ -373,7 +576,7 @@ export default function SideThreadPane(props: {
+             variant="ghost"
+             size="icon-xs"
+             aria-label={gt`Delete side chat`}
+-            disabled={!canOperate || shell === null || deleting}
++            disabled={!canOperate || shell === null || deleting || promoting}
+             onClick={() => void deleteSideChat()}
+           >
+             <Trash2Icon />
 diff --git a/apps/web/src/components/chat/ThreadDetailsUsage.tsx b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
 index 661987ce51d3c934470eb1a1f125f32cde49bd1f..02f2820e9ee6025214c1a81efc33565c064ba9e5 100644
 --- a/apps/web/src/components/chat/ThreadDetailsUsage.tsx
@@ -3261,7 +3561,7 @@ index 2bc58befd2fc939707d170aa80424b9c4c316dd7..7a69e610f1e33b6c3c101e04b1a81526
  
  export const threadPopoutsSupported = isElectron;
 diff --git a/apps/web/test/fakeEnvironment.ts b/apps/web/test/fakeEnvironment.ts
-index 9f3d33b78a0b0f52600ab255aa3495aa63fbf7eb..83f2ecb7b1b61e4f7feeb75f95c3eddf5fb9de2b 100644
+index 9f3d33b78a0b0f52600ab255aa3495aa63fbf7eb..ab3c7863f42f7891f38cf43415b7d1d14084d027 100644
 --- a/apps/web/test/fakeEnvironment.ts
 +++ b/apps/web/test/fakeEnvironment.ts
 @@ -231,6 +231,8 @@ function run(
@@ -3295,6 +3595,24 @@ index 9f3d33b78a0b0f52600ab255aa3495aa63fbf7eb..83f2ecb7b1b61e4f7feeb75f95c3eddf
      archivedAt: null,
      settledOverride: thread.olderSettled ? "settled" : null,
      settledAt: thread.olderSettled ? AT : null,
+@@ -462,12 +464,15 @@ const handlers: Record<string, (input: never) => unknown> = {
+     Effect.suspend(() => {
+       dispatched.push(command);
+       if (acceptCommands && !holdCommand(command)) {
+-        if (command.type !== "thread.fork" || !command.sideChat || shellSubscriber === null)
++        if (command.type !== "thread.fork" || shellSubscriber === null)
++          return Effect.succeed({ sequence: sequence + 1 });
++        const source = threads.find((t) => t.id === command.sourceThreadId);
++        if (!command.sideChat && !source?.sideChatOf)
+           return Effect.succeed({ sequence: sequence + 1 });
+         const fork: FakeThread = {
+           id: command.targetThreadId,
+           title: command.title ?? "Side chat",
+-          sideChatOf: command.sourceThreadId,
++          ...(command.sideChat ? { sideChatOf: command.sourceThreadId } : {}),
+           runs: [],
+           items: [],
+         };
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
 index 4ebff8349d55160ef31c4be31be07416fc7ef147..29cfbffa85b6b0ef0b811f4dfa243ba2753f469f 100644
 --- a/apps/web/vite.config.ts

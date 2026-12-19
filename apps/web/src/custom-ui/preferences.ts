@@ -6,7 +6,7 @@ import { useLocale } from "gt-react";
 import { createContext } from "react";
 import { readLocalStorageValue, useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.3.5";
+export const UI_VERSION = "v0.3.6";
 export const USAGE_LAYOUTS = ["auto", "minimal", "horizontal", "windows", "monitor"] as const;
 const on = Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true)));
 const stringList = Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([])));
@@ -29,6 +29,8 @@ const Preferences = Schema.Struct({
   autoHideCompletions: on,
   unreadSide: on,
   copySide: on,
+  promoteSide: on,
+  archivePromotedSide: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sideQuotes: on,
   reportQuotes: on,
   composerInside: on,
@@ -60,6 +62,8 @@ export const defaults: typeof Preferences.Type = {
   autoHideCompletions: true,
   unreadSide: true,
   copySide: true,
+  promoteSide: true,
+  archivePromotedSide: false,
   sideQuotes: true,
   reportQuotes: true,
   composerInside: true,

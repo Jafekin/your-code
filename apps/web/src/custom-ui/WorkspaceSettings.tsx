@@ -105,6 +105,8 @@ export function WorkspaceSettings() {
         {toggle("unreadSide", undefined, !prefs.sideChats)}
         {toggle("agents")}
         {toggle("copySide", copy.copyHint)}
+        {toggle("promoteSide", copy.promoteHint)}
+        {toggle("archivePromotedSide", copy.archivePromotedHint, !prefs.promoteSide)}
         {toggle("sideQuotes", copy.sideQuotesHint)}
         {toggle("reportQuotes", copy.reportQuotesHint)}
       </SettingsSection>
