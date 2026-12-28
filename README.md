@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/iccsPr1nce/your-code/releases/download/v0.5.1/Your-Code-v0.5.1.zip"><b>下载 v0.5.1 前端 ZIP</b></a> |
+  <a href="https://github.com/iccsPr1nce/your-code/releases/download/v0.5.2/Your-Code-v0.5.2.zip"><b>下载 v0.5.2 前端 ZIP</b></a> |
   <a href="https://github.com/iccsPr1nce/your-code/releases">版本记录</a> |
   <a href="WORKSPACE-UI.md">使用指南</a> |
   <a href="#从源码构建">从源码构建</a> |
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/iccsPr1nce/your-code/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/Release-v0.5.1-0d9488" alt="Release v0.5.1" /></a>
+  <a href="https://github.com/iccsPr1nce/your-code/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/Release-v0.5.2-0d9488" alt="Release v0.5.2" /></a>
   <a href="https://github.com/pingdotgg/t3code/tree/v0.1.18"><img src="https://img.shields.io/badge/T3%20Code-v0.1.18-334155" alt="Based on T3 Code v0.1.18" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb" alt="MIT License" /></a>
 </p>
@@ -35,7 +35,19 @@
   <sub>主对话选中回复即可追问到右侧侧聊；会话卡片的「侧聊 1」、项目名前的 AI 图标、输入框里的 5% 用量环与左下角额度栏均为 Your Code 新增。以下图例只展示本仓库改动，T3 Code 原有界面不再重复介绍。</sub>
 </p>
 
-## v0.5.1 有什么变化
+## v0.5.2 有什么变化
+
+**Codex 长对话续聊预警。** 上下文达到 200K tokens 且闲置满 15 分钟时，输入框上方会提示缓存失效风险。可以直接续聊，也可以选择「带最近问答新开」，先把最近一轮问答的文字放入新草稿。悬停上下文环可查看上次请求的缓存命中率。Codex 不提供准确的缓存过期时间。
+
+![长对话的缓存预警与新开对话选项](assets/readme/codex-warning.png)
+
+**可选的空闲自动压缩。** 在「设置 → 前端强化 → Codex 上下文管理」里单独开启。默认在主对话达到 250K tokens、回复结束满 5 分钟时执行，最后 60 秒显示倒计时。切换对话后仍会计时，有草稿或待处理任务时会跳过。压缩会消耗额度，摘要可能遗漏细节。
+
+![倒计时中的立即压缩、本次跳过和对话免压缩](assets/readme/codex-countdown.png)
+
+[查看完整更新日志与设置截图](https://github.com/iccsPr1nce/your-code/releases/tag/v0.5.2)
+
+## v0.5.1 更新回顾
 
 **用鼠标侧键回到刚才读的那一行。** 读长回复时，可以先跳到底部看新回答，再按后退侧键回到原来的段落，按前进侧键继续看新回答。滚轮滚动不会新增记录。切换会话后再回来，仍能继续前进或后退。可在「设置 → 前端强化 → 会话与通知」关闭这项功能。
 
@@ -89,10 +101,13 @@
 **AI 项目图标。** 右键项目可手动生成图标。「新建项目自动生成」默认关闭，可在「设置 → 前端强化 → 项目图标生成」中开启。默认复用已登录的 Codex 调用 OpenAI 生图，也可以切换直连 OpenAI Images、OpenAI Chat 或 Gemini 接口。图标默认缓存在本机 IndexedDB，远程 SSH 项目同样可用；需要更换或清除时，可以在开启文件夹式侧栏后右键项目文件夹点「AI 生成图标」，或在「设置 → 项目 → 项目图标」里操作。
 
 <details>
-<summary>查看「设置 → 前端强化」截图（更新与通知 / 额度与底栏 / AI 图标生成）</summary>
+<summary>查看「设置 → 前端强化」截图（更新与通知 / Codex 上下文管理 / 额度与底栏 / AI 图标生成）</summary>
 <br />
 <p>
   <img src="assets/readme/settings-sessions.webp" width="100%" alt="设置 → 前端强化：前端版本、检查更新、会话与通知选项" />
+</p>
+<p>
+  <img src="assets/readme/codex-settings.png" width="100%" alt="Codex 上下文管理，示例中已开启默认关闭的空闲自动压缩" />
 </p>
 <p>
   <img src="assets/readme/settings-quota.webp" width="100%" alt="设置 → 前端强化 → 额度与底栏：额度来源、Agent 显示顺序、额度栏布局、变色提醒、按服务商平均" />
@@ -106,7 +121,7 @@
 
 ## 安装
 
-1. 前往 [Releases](https://github.com/iccsPr1nce/your-code/releases) 下载 **[Your-Code-v0.5.1.zip](https://github.com/iccsPr1nce/your-code/releases/download/v0.5.1/Your-Code-v0.5.1.zip)**，完整解压到一个长期保留的目录。
+1. 前往 [Releases](https://github.com/iccsPr1nce/your-code/releases) 下载 **[Your-Code-v0.5.2.zip](https://github.com/iccsPr1nce/your-code/releases/download/v0.5.2/Your-Code-v0.5.2.zip)**，完整解压到一个长期保留的目录。
 2. 先保存还没发送的草稿，在支持自定义前端的 T3 Code 桌面版里打开 **View → Use Custom Frontend…**（Windows 按 `Alt` 显示菜单，macOS 用顶部菜单）。
 3. 选中直接包含 `index.html` 和 `assets` 的文件夹。自定义前端能访问客户端的数据和功能，确认来源可信后再点 **Trust and Use**。
 4. 打开 **设置 → 前端强化** 按需调整开关。增强偏好保存在本机，发行包不含个人配置。
@@ -118,13 +133,13 @@
 
 「检查更新」会向 GitHub 查询本仓库的最新正式版，不需要登录，也不会发送对话内容。仅在有更高版本且发布包已就绪时显示「下载 ZIP」。自动检查只提醒，不会安装或替换文件，也不会升级 T3 Code 本体。
 
-1. 从同一条 Release 下载 ZIP 和同名的 `.sha256` 校验文件。Windows 可在下载目录执行 `Get-FileHash .\Your-Code-v0.5.1.zip -Algorithm SHA256`，将结果与校验文件中的哈希值对照。安装其他版本时替换文件名中的版本号。
+1. 从同一条 Release 下载 ZIP 和同名的 `.sha256` 校验文件。Windows 可在下载目录执行 `Get-FileHash .\Your-Code-v0.5.2.zip -Algorithm SHA256`，将结果与校验文件中的哈希值对照。安装其他版本时替换文件名中的版本号。
 2. 校验一致后解压到新目录，保留旧目录。保存草稿，在「前端更新」一行点「选择目录」，或用桌面端的 **View → Use Custom Frontend…**。
 3. 在「设置 → 前端强化」核对版本。如果新版本无法加载，可以重新选择旧目录，或用 **View → Restore Bundled Frontend** 恢复内置前端。
 
 ## Quick start
 
-Download **[Your-Code-v0.5.1.zip](https://github.com/iccsPr1nce/your-code/releases/download/v0.5.1/Your-Code-v0.5.1.zip)** from [Releases](https://github.com/iccsPr1nce/your-code/releases) and extract it to a permanent folder. In T3 Code Desktop, choose **View → Use Custom Frontend…** and select the folder containing `index.html`. Only trust builds you have verified. To undo at any time, choose **View → Restore Bundled Frontend**. This release targets T3 Code Desktop `v0.1.18`. Use the Back and Forward mouse buttons to revisit reading positions within a chat. Each thread retains its own history until reload. When notification sorting is on, side chat completions still count toward the parent’s activity after you read them. Use **Settings → Frontend enhancements → Check for updates** for stable Your Code releases. Daily checks are optional and never install updates automatically.
+Download **[Your-Code-v0.5.2.zip](https://github.com/iccsPr1nce/your-code/releases/download/v0.5.2/Your-Code-v0.5.2.zip)** from [Releases](https://github.com/iccsPr1nce/your-code/releases) and extract it to a permanent folder. In T3 Code Desktop, choose **View → Use Custom Frontend…** and select the folder containing `index.html`. Only trust builds you have verified. To undo at any time, choose **View → Restore Bundled Frontend**. This release targets T3 Code Desktop `v0.1.18`. Codex cache risk warnings are enabled by default. Idle compaction is opt-in under **Settings → Frontend enhancements → Codex context management**. It can consume quota and lose details. Use the Back and Forward mouse buttons to revisit reading positions within a chat. Each thread retains its own history until reload. When notification sorting is on, side chat completions still count toward the parent’s activity after you read them. Use **Settings → Frontend enhancements → Check for updates** for stable Your Code releases. Daily checks are optional and never install updates automatically.
 
 ## 工作原理与自定义
 

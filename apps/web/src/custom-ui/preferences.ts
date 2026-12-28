@@ -1,4 +1,4 @@
-﻿import en from "./en.json";
+import en from "./en.json";
 import zh from "./zh.json";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,12 @@ import { useLocale } from "gt-react";
 import { createContext } from "react";
 import { readLocalStorageValue, useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.5.1";
+export const UI_VERSION = "v0.5.2";
+const contextTrial = import.meta.env.VITE_YC_CONTEXT_TRIAL === "1";
+export const tokenOptions = [10, 50, 100, 150, 200, 250, 300, 400, 500] as const;
+export const warningOptions = [1, 5, 10, 15, 30, 60] as const;
+export const idleOptions = [2, 3, 4, 5, 8] as const;
+export const countdownOptions = [15, 30, 60] as const;
 export const USAGE_LAYOUTS = ["auto", "minimal", "horizontal", "windows", "monitor"] as const;
 export const SELECTION_TOOLBAR_POSITIONS = [
   "cursor-right",
@@ -30,6 +35,23 @@ const Preferences = Schema.Struct({
   usageEnvironments: stringList,
   enabled: Schema.Boolean,
   autoCheckFrontend: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  cacheWarning: on,
+  cacheTokens: Schema.Literals(tokenOptions).pipe(
+    Schema.withDecodingDefault(Effect.succeed(200 as const)),
+  ),
+  cacheMinutes: Schema.Literals(warningOptions).pipe(
+    Schema.withDecodingDefault(Effect.succeed(15 as const)),
+  ),
+  idleCompact: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(contextTrial))),
+  compactTokens: Schema.Literals(tokenOptions).pipe(
+    Schema.withDecodingDefault(Effect.succeed(250 as const)),
+  ),
+  compactMinutes: Schema.Literals(idleOptions).pipe(
+    Schema.withDecodingDefault(Effect.succeed(5 as const)),
+  ),
+  compactCountdown: Schema.Literals(countdownOptions).pipe(
+    Schema.withDecodingDefault(Effect.succeed(60 as const)),
+  ),
   mouseBackToReading: on,
   notifications: on,
   recentScratch: on,
@@ -73,6 +95,13 @@ export const defaults: typeof Preferences.Type = {
   usageHiddenChips: [],
   usageEnvironments: [],
   autoCheckFrontend: false,
+  cacheWarning: true,
+  cacheTokens: 200,
+  cacheMinutes: 15,
+  idleCompact: contextTrial,
+  compactTokens: 250,
+  compactMinutes: 5,
+  compactCountdown: 60,
   mouseBackToReading: true,
   notifications: true,
   recentScratch: true,
@@ -101,6 +130,9 @@ export const defaults: typeof Preferences.Type = {
   barHeight: null,
 };
 const storageKey = "local:workspace-ui:v1";
+export function readWorkspacePreferences() {
+  return readLocalStorageValue(storageKey, defaults, Preferences);
+}
 export function useWorkspacePreferences() {
   return useLocalStorage(storageKey, defaults, Preferences);
 }

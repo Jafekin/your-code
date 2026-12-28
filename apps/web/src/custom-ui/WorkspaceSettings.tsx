@@ -29,6 +29,10 @@ import { Switch } from "~/components/ui/switch";
 import { isWindowsPlatform } from "~/lib/utils";
 import {
   defaults,
+  tokenOptions,
+  warningOptions,
+  idleOptions,
+  countdownOptions,
   SELECTION_TOOLBAR_POSITIONS,
   UI_VERSION,
   USAGE_LAYOUTS,
@@ -42,6 +46,48 @@ export function WorkspaceSettings() {
   const restore = window.desktopBridge?.isCustomFrontend?.()
     ? window.desktopBridge.restoreBundledFrontend
     : undefined;
+  const threshold = <
+    K extends
+      | "cacheTokens"
+      | "cacheMinutes"
+      | "compactTokens"
+      | "compactMinutes"
+      | "compactCountdown",
+  >(
+    key: K,
+    options: readonly (typeof defaults)[K][],
+    unit: string,
+  ) => (
+    <SettingsRow
+      devicePreference
+      title={copy[key]}
+      control={
+        <Select
+          value={String(prefs[key])}
+          disabled={!prefs.enabled}
+          onValueChange={(value) => {
+            const option = options.find((n) => String(n) === value);
+            if (option !== undefined) set((prev) => ({ ...prev, [key]: option }));
+          }}
+        >
+          <SelectTrigger size="sm" aria-label={copy[key]} className="w-32">
+            <SelectValue>
+              {prefs[key]}
+              {unit}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup>
+            {options.map((n) => (
+              <SelectItem key={n} value={String(n)}>
+                {n}
+                {unit}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      }
+    />
+  );
   const toggle = (
     key: {
       [K in keyof typeof defaults]: (typeof defaults)[K] extends boolean ? K : never;
@@ -161,6 +207,15 @@ export function WorkspaceSettings() {
       <SettingsSection title={copy.composer}>
         {toggle("composerInside", copy.composerHint)}
         {toggle("context")}
+      </SettingsSection>
+      <SettingsSection title={copy.contextSection}>
+        {toggle("cacheWarning", copy.cacheHint)}
+        {prefs.cacheWarning && threshold("cacheTokens", tokenOptions, "K")}
+        {prefs.cacheWarning && threshold("cacheMinutes", warningOptions, " " + copy.mins)}
+        {toggle("idleCompact", copy.compactHint)}
+        {prefs.idleCompact && threshold("compactTokens", tokenOptions, "K")}
+        {prefs.idleCompact && threshold("compactMinutes", idleOptions, " " + copy.mins)}
+        {prefs.idleCompact && threshold("compactCountdown", countdownOptions, " " + copy.secs)}
       </SettingsSection>
       {prefs.enabled && <UsageRetentionSettings />}
       <SettingsSection title={copy.quota}>
