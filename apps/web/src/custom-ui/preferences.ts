@@ -6,7 +6,7 @@ import { useLocale } from "gt-react";
 import { createContext } from "react";
 import { readLocalStorageValue, useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.5.2";
+export const UI_VERSION = "v0.5.3";
 const contextTrial = import.meta.env.VITE_YC_CONTEXT_TRIAL === "1";
 export const tokenOptions = [10, 50, 100, 150, 200, 250, 300, 400, 500] as const;
 export const maxContextMinutes = 24 * 60;
