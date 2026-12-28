@@ -6,7 +6,7 @@ import { useLocale } from "gt-react";
 import { createContext } from "react";
 import { readLocalStorageValue, useLocalStorage } from "~/hooks/useLocalStorage";
 
-export const UI_VERSION = "v0.5.3";
+export const UI_VERSION = "v0.5.4";
 const contextTrial = import.meta.env.VITE_YC_CONTEXT_TRIAL === "1";
 export const tokenOptions = [10, 50, 100, 150, 200, 250, 300, 400, 500] as const;
 export const maxContextMinutes = 24 * 60;
@@ -39,6 +39,7 @@ const Preferences = Schema.Struct({
   usageEnvironments: stringList,
   enabled: Schema.Boolean,
   autoCheckFrontend: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  compatibilityAlerts: on,
   cacheWarning: on,
   cacheTokens: Schema.Literals(tokenOptions).pipe(
     Schema.withDecodingDefault(Effect.succeed(200 as const)),
@@ -93,6 +94,7 @@ export const defaults: typeof Preferences.Type = {
   usageHiddenChips: [],
   usageEnvironments: [],
   autoCheckFrontend: false,
+  compatibilityAlerts: true,
   cacheWarning: true,
   cacheTokens: 200,
   cacheMinutes: 15,

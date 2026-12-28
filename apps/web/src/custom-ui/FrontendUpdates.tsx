@@ -5,6 +5,12 @@ import { toastManager } from "~/components/ui/toast";
 import { ensureLocalApi } from "~/localApi";
 import { UI_VERSION, useWorkspaceText } from "./preferences";
 import { checkRelease, releaseLinks, releasesUrl, useLatestRelease } from "./releaseCheck";
+import { installUpdate, supportsHotUpdate, type InstallStep } from "./hotUpdate";
+import {
+  BackendCompatibilityWatcher,
+  BackendVersions,
+  useBackendVersions,
+} from "./BackendCompatibility";
 
 export function FrontendUpdateWatcher({ enabled }: { enabled: boolean }) {
   const copy = useWorkspaceText();
@@ -36,7 +42,7 @@ export function FrontendUpdateWatcher({ enabled }: { enabled: boolean }) {
       window.removeEventListener("focus", check);
     };
   }, [enabled, copy]);
-  return null;
+  return <BackendCompatibilityWatcher />;
 }
 
 export function FrontendUpdates({
@@ -46,8 +52,41 @@ export function FrontendUpdates({
 }) {
   const copy = useWorkspaceText();
   const latest = useLatestRelease();
+  const rows = useBackendVersions();
   const links = releaseLinks(UI_VERSION, latest, !!releaseOnly);
   const [status, setStatus] = useState<"idle" | "checking" | "failed">("idle");
+  const [installing, setInstalling] = useState("");
+  const blocked = rows.some((row) => row.updateBlocked);
+  const canInstall = !!links?.download && !releaseOnly && !blocked && supportsHotUpdate();
+  const install = async () => {
+    if (!canInstall || installing) return;
+    let stage: InstallStep = "updateFolder";
+    try {
+      await installUpdate(
+        UI_VERSION,
+        latest.tag,
+        (step, detail) => {
+          stage = step;
+          setInstalling([copy[step], detail].filter(Boolean).join(" "));
+        },
+        rows.flatMap((row) =>
+          row.server ? [row.server.trim().replace(/^v/, "").split("+")[0]!] : [],
+        ),
+      );
+      // The native watcher normally reloads first.
+      window.setTimeout(() => window.location.reload(), 2000);
+    } catch (error) {
+      setInstalling("");
+      if (stage === "updateFolder" && error instanceof DOMException && error.name === "AbortError")
+        return;
+      toastManager.add({
+        type: "error",
+        title: copy.updateError,
+        description:
+          stage === "updateFolder" ? copy.updateFolderError : copy[stage] + " " + copy.updateRetry,
+      });
+    }
+  };
   const check = async () => {
     setStatus("checking");
     try {
@@ -60,7 +99,7 @@ export function FrontendUpdates({
   const failed = () => toastManager.add({ type: "error", title: copy.openFailed });
   const open = (url: string) => void ensureLocalApi().shell.openExternal(url).catch(failed);
   const choose = window.desktopBridge?.chooseCustomFrontend;
-  const download = links?.download;
+  const download = blocked ? null : links?.download;
   const message =
     status === "failed"
       ? copy.checkFailed
@@ -70,43 +109,69 @@ export function FrontendUpdates({
           ? (links.newer ? copy.updateAvailable : copy.noNewRelease) + " " + latest.tag
           : copy.checkHint;
   return (
-    <SettingsRow
-      devicePreference
-      title={releaseOnly?.title ?? copy.frontendUpdates}
-      description={
-        <span aria-live="polite">
-          {message} {releaseOnly?.hint ?? copy.installHint}
-        </span>
-      }
-      control={
-        <div className="flex flex-wrap items-center justify-end gap-1">
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={status === "checking"}
-            onClick={() => void check()}
-          >
-            {copy.checkUpdates}
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => open(status === "failed" ? releasesUrl : (links?.notes ?? releasesUrl))}
-          >
-            {copy.releases}
-          </Button>
-          {status === "idle" && download && (
-            <Button size="xs" onClick={() => open(download)}>
-              {copy.downloadZip}
+    <>
+      <BackendVersions rows={rows} />
+      <SettingsRow
+        devicePreference
+        title={releaseOnly?.title ?? copy.frontendUpdates}
+        description={
+          <span aria-live="polite">
+            {installing || message}
+            {!installing && status === "idle" && (
+              <span className="block">
+                {releaseOnly?.hint ??
+                  (blocked
+                    ? copy.versionAvoid
+                    : canInstall
+                      ? copy.updateHint
+                      : download
+                        ? copy.installHint
+                        : null)}
+              </span>
+            )}
+          </span>
+        }
+        control={
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={status === "checking" || !!installing}
+              onClick={() => void check()}
+            >
+              {copy.checkUpdates}
             </Button>
-          )}
-          {choose && (
-            <Button variant="ghost" size="xs" onClick={() => void choose().catch(failed)}>
-              {copy.loadFolder}
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                open(status === "failed" ? releasesUrl : (links?.notes ?? releasesUrl))
+              }
+            >
+              {copy.releases}
             </Button>
-          )}
-        </div>
-      }
-    />
+            {status === "idle" && canInstall && (
+              <Button size="xs" disabled={!!installing} onClick={() => void install()}>
+                {copy.updateNow}
+              </Button>
+            )}
+            {status === "idle" && download && !installing && (
+              <Button
+                size="xs"
+                variant={canInstall ? "ghost" : "default"}
+                onClick={() => open(download)}
+              >
+                {copy.downloadZip}
+              </Button>
+            )}
+            {choose && !installing && !blocked && (
+              <Button variant="ghost" size="xs" onClick={() => void choose().catch(failed)}>
+                {copy.loadFolder}
+              </Button>
+            )}
+          </div>
+        }
+      />
+    </>
   );
 }

@@ -185,6 +185,7 @@ export function WorkspaceSettings() {
       >
         {toggle("enabled")}
         <FrontendUpdates />
+        {toggle("compatibilityAlerts", copy.compatibilityHint)}
         {toggle("autoCheckFrontend", copy.autoCheckHint)}
       </SettingsSection>
       <SettingsSection title={copy.threads}>

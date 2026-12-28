@@ -15,6 +15,7 @@ import {
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
 import { defaults, readWorkspacePreferences } from "./preferences";
+import { APP_VERSION } from "~/branding";
 import { claimCompaction } from "./IdleCompact";
 import { lockKey, skipKey } from "./contextControls";
 import "~/components/ChatView";
@@ -116,6 +117,33 @@ function settingsStyles() {
   document.head.append(style);
   return { [Symbol.dispose]: () => style.remove() };
 }
+
+it("alerts on newer backends without polling GitHub, and opens compatibility settings", async () => {
+  using _prefs = testPrefs();
+  const key = "local:your-code:compatibility-notices:v1";
+  localStorage.removeItem(key);
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => localStorage.removeItem(key));
+  using _style = settingsStyles();
+  const thread = threadWithHistory("compat", 1);
+  using _env = installFakeEnvironment([thread], { providers: [provider], serverVersion: "0.9.99" });
+  await page.viewport(1360, 900);
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/" + thread.id);
+  await page.getByRole("button", { name: "View frontend updates" }).click();
+  await expect.element(page.getByText("Built on T3 " + APP_VERSION, { exact: true })).toBeVisible();
+  await expect.element(page.getByText(/Render scenarios · T3 0\.9\.99/)).toBeVisible();
+  const alerts = page.getByRole("switch", { name: "Backend upgrade alerts" });
+  await expect.element(alerts).toBeChecked();
+  await expect
+    .element(page.getByRole("switch", { name: "Automatically check for frontend updates" }))
+    .not.toBeChecked();
+  await alerts.click();
+  await alerts.click();
+  expect(JSON.parse(localStorage.getItem(key)!)).toHaveLength(1);
+  await expect
+    .element(page.getByRole("button", { name: "View frontend updates" }))
+    .not.toBeInTheDocument();
+});
 
 it("keeps the warning and compaction independent and migrates old preferences", async () => {
   using _prefs = testPrefs();
