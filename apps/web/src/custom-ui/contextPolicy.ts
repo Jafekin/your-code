@@ -4,7 +4,11 @@ import type { ChatMessage } from "~/types";
 
 type Policy = typeof defaults;
 export const minute = 60_000;
-export const maxIdle = 10 * minute;
+// Allow the requested wait even for long timers, but reject usage that was
+// already stale when the reply completed.
+export function maxIdle(compactMinutes: number) {
+  return Math.max(10, compactMinutes + 5) * minute;
+}
 
 export function cacheRisk(
   usage: Pick<
@@ -75,9 +79,9 @@ export function compactWindow(
   const due = completed + prefs.compactMinutes * minute;
   // Never start a late countdown on resume. The last provider request may predate
   // completion by minutes if a long tool or background task finished the run.
-  const expires = Math.min(completed + maxIdle, updated + maxIdle, due + 10_000);
+  const expires = Math.min(updated + maxIdle(prefs.compactMinutes), due + 10_000);
   if (expires <= due) return null;
-  return { start: due - prefs.compactCountdown * 1000, due, expires };
+  return { start: Math.max(completed, due - prefs.compactCountdown * 1000), due, expires };
 }
 
 export function canStartCountdown(

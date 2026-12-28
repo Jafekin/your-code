@@ -9,6 +9,7 @@
   "compactTokens": "Compaction threshold",
   "compactMinutes": "Wait after reply (including countdown)",
   "compactCountdown": "Countdown",
+  "countdownHint": "Use decimals for shorter times, e.g. 0.5 min for 30 seconds. The countdown ranges from 0.25 min to the full wait.",
   "mins": "min",
   "secs": "s",
   "hrs": "h",

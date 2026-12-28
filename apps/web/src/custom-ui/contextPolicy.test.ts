@@ -42,6 +42,19 @@ it("includes countdown in idle duration and abandons late or stale contexts", ()
   expect(compactWindow(start, start - 6 * minute, 250000, prefs)).toBeNull();
   expect(compactWindow(start, start, 249999, prefs)).toBeNull();
 });
+it("supports custom minute thresholds without catching up after a missed timer", () => {
+  const warning = { ...thresholds, cacheMinutes: 37 };
+  expect(cacheRisk(usage, warning, start + 37 * minute - 1).warn).toBe(false);
+  expect(cacheRisk(usage, warning, start + 37 * minute).warn).toBe(true);
+  const prefs = { compactTokens: 250, compactMinutes: 23, compactCountdown: 90 } as const;
+  const due = start + 23 * minute;
+  const timing = compactWindow(start, start, 250000, prefs)!;
+  expect(timing).toEqual({ start: due - 90000, due, expires: due + 10000 });
+  expect(canStartCountdown(timing, due - 90000)).toBe(true);
+  expect(canStartCountdown(timing, due - 79000)).toBe(false);
+  expect(compactWindow(start, start - 6 * minute, 250000, prefs)).toBeNull();
+  expect(compactWindow(start, start, 250000, { ...prefs, compactMinutes: 1 })?.start).toBe(start);
+});
 it("does not turn an incomplete exchange into a new prompt", () => {
   const copy = { carryHint: "quoted", lastAnswer: "A", lastQuestion: "Q" };
   expect(

@@ -89,7 +89,7 @@ function ObservedThreads({ prefs }: { prefs: Prefs }) {
             run.status === "running" ||
             (run.status === "completed" &&
               run.completedAt &&
-              Date.parse(run.completedAt) + maxIdle > now)
+              Date.parse(run.completedAt) + maxIdle(prefs.compactMinutes) > now)
           )
         )
           return null;

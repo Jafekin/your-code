@@ -9,6 +9,7 @@
   "compactTokens": "压缩上下文阈值",
   "compactMinutes": "回复结束后等待（含倒计时）",
   "compactCountdown": "压缩前倒计时",
+  "countdownHint": "可填小数，如 0.5 分钟为 30 秒。倒计时最短 0.25 分钟，最长为等待时间。",
   "mins": "分钟",
   "secs": "秒",
   "hrs": "小时",

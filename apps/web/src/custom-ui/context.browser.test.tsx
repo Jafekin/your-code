@@ -14,7 +14,7 @@ import {
   type FakeThread,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
-import { defaults } from "./preferences";
+import { defaults, readWorkspacePreferences } from "./preferences";
 import { claimCompaction } from "./IdleCompact";
 import { lockKey, skipKey } from "./contextControls";
 import "~/components/ChatView";
@@ -110,6 +110,13 @@ function testPrefs() {
 }
 const sends = () => dispatchedCommands().filter((c) => c.type === "message.dispatch");
 
+function settingsStyles() {
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  return { [Symbol.dispose]: () => style.remove() };
+}
+
 it("keeps the warning and compaction independent and migrates old preferences", async () => {
   using _prefs = testPrefs();
   localStorage.setItem(
@@ -119,11 +126,7 @@ it("keeps the warning and compaction independent and migrates old preferences", 
   using _env = installFakeEnvironment([threadWithHistory("settings", 1)], {
     providers: [provider],
   });
-  const style = document.createElement("style");
-  style.textContent = appCss;
-  document.head.append(style);
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => style.remove());
+  using _style = settingsStyles();
   await page.viewport(1360, 900);
   await using _app = await openApp("/settings/enhancements");
   const warning = page.getByRole("switch", { name: "Cache risk warning" });
@@ -144,6 +147,49 @@ it("keeps the warning and compaction independent and migrates old preferences", 
   await compact.click();
   await expect.element(warning).not.toBeChecked();
   await expect.element(compact).not.toBeChecked();
+});
+
+it("edits durations in minutes, retaining legacy countdowns and rejecting invalid drafts", async () => {
+  using _prefs = testPrefs();
+  localStorage.setItem(
+    prefKey,
+    JSON.stringify({ ...defaults, idleCompact: true, compactCountdown: 15, limits: false }),
+  );
+  using _env = installFakeEnvironment([threadWithHistory("minutes", 1)], { providers: [provider] });
+  using _style = settingsStyles();
+  await page.viewport(1360, 900);
+  await using _app = await openApp("/settings/enhancements");
+  const warning = page.getByRole("spinbutton", { name: "Warn after" });
+  const wait = page.getByRole("spinbutton", { name: /Wait after reply/ });
+  const countdown = page.getByRole("spinbutton", { name: "Countdown", exact: true });
+  await expect.element(countdown).toHaveValue(0.25);
+  await warning.fill("37");
+  await userEvent.keyboard("{Enter}");
+  await wait.fill("23");
+  await countdown.click();
+  await countdown.fill("1.5");
+  await userEvent.keyboard("{Enter}");
+  expect(readWorkspacePreferences()).toMatchObject({
+    cacheMinutes: 37,
+    compactMinutes: 23,
+    compactCountdown: 90,
+    limits: false,
+  });
+  for (const invalid of ["", "0", "2.5", "1441"]) {
+    await wait.fill(invalid);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(wait).toHaveValue(23);
+  }
+  await countdown.fill("24");
+  await warning.click();
+  await expect.element(countdown).toHaveValue(1.5);
+  await warning.fill("17");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(warning).toHaveValue(37);
+  await wait.fill("1");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(countdown).toHaveValue(1);
+  expect(readWorkspacePreferences()).toMatchObject({ compactMinutes: 1, compactCountdown: 60 });
 });
 
 it("warns before a cold send and carries only the latest exchange into an unsent draft", async () => {
@@ -177,6 +223,10 @@ it("warns before a cold send and carries only the latest exchange into an unsent
 
 it("tracks completion away from the active thread and sends just one immediate compact to the original thread", async () => {
   using _prefs = testPrefs();
+  localStorage.setItem(
+    prefKey,
+    JSON.stringify({ ...defaults, idleCompact: true, compactMinutes: 23, compactCountdown: 90 }),
+  );
   const other = threadWithHistory("elsewhere", 1);
   const running = conversation("large", now, true);
   using _env = installFakeEnvironment([other, running], {
@@ -185,7 +235,7 @@ it("tracks completion away from the active thread and sends just one immediate c
   });
   await using _app = await openApp("/" + ENVIRONMENT_ID + "/" + other.id);
   await expect.element(page.getByText("Answer 0 for elsewhere.")).toBeVisible();
-  replaceFakeThread(conversation("large", now - 61000));
+  replaceFakeThread(conversation("large", now - (23 * 60000 - 89000)));
   await expect.element(page.getByText(/until compaction/)).toBeVisible();
   await page.getByRole("button", { name: "Compact now", exact: true }).click();
   await vi.waitFor(() => expect(sends()).toHaveLength(1));

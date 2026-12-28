@@ -24,21 +24,96 @@ import {
   SelectItem,
 } from "~/components/ui/select";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { Badge } from "~/components/ui/badge";
 import { Switch } from "~/components/ui/switch";
 import { isWindowsPlatform } from "~/lib/utils";
 import {
   defaults,
   tokenOptions,
-  warningOptions,
-  idleOptions,
-  countdownOptions,
+  maxContextMinutes,
+  minCountdownSeconds,
   SELECTION_TOOLBAR_POSITIONS,
   UI_VERSION,
   USAGE_LAYOUTS,
   useWorkspaceText,
   useWorkspacePreferences,
 } from "./preferences";
+
+function MinuteSetting({
+  field,
+}: {
+  field: "cacheMinutes" | "compactMinutes" | "compactCountdown";
+}) {
+  const [prefs, set] = useWorkspacePreferences();
+  const copy = useWorkspaceText();
+  const [draft, setDraft] = useState<{ text: string; invalid: boolean } | null>(null);
+  const countdown = field === "compactCountdown";
+  const min = countdown ? minCountdownSeconds / 60 : 1;
+  const max = countdown ? prefs.compactMinutes : maxContextMinutes;
+  const value = countdown ? Number((prefs.compactCountdown / 60).toFixed(2)) : prefs[field];
+  const range = min + "–" + max + " " + copy.mins;
+  return (
+    <SettingsRow
+      devicePreference
+      title={copy[field]}
+      description={draft?.invalid ? range : countdown ? copy.countdownHint : undefined}
+      control={
+        <div className="flex w-32 items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
+          <Input
+            nativeInput
+            size="sm"
+            type="number"
+            inputMode={countdown ? "decimal" : "numeric"}
+            aria-label={copy[field]}
+            title={range}
+            min={min}
+            max={max}
+            step={countdown ? 0.01 : 1}
+            required
+            disabled={!prefs.enabled}
+            value={draft?.text ?? value}
+            aria-invalid={draft?.invalid || undefined}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              setDraft({ text: input.value, invalid: !input.validity.valid });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                event.preventDefault();
+                setDraft(null);
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
+            onBlur={(event) => {
+              const input = event.currentTarget;
+              setDraft(null);
+              if (draft === null || !input.validity.valid || input.valueAsNumber === value) return;
+              const minutes = input.valueAsNumber;
+              set((prev) => {
+                if (field === "cacheMinutes") return { ...prev, cacheMinutes: minutes };
+                const wait = countdown ? prev.compactMinutes : minutes;
+                const seconds = countdown
+                  ? Number((minutes * 60).toFixed(1))
+                  : prev.compactCountdown;
+                return {
+                  ...prev,
+                  compactMinutes: wait,
+                  compactCountdown: Math.min(seconds, wait * 60),
+                };
+              });
+            }}
+          />
+          {copy.mins}
+        </div>
+      }
+    />
+  );
+}
+
 export function WorkspaceSettings() {
   const [prefs, set] = useWorkspacePreferences();
   const copy = useWorkspaceText();
@@ -46,18 +121,7 @@ export function WorkspaceSettings() {
   const restore = window.desktopBridge?.isCustomFrontend?.()
     ? window.desktopBridge.restoreBundledFrontend
     : undefined;
-  const threshold = <
-    K extends
-      | "cacheTokens"
-      | "cacheMinutes"
-      | "compactTokens"
-      | "compactMinutes"
-      | "compactCountdown",
-  >(
-    key: K,
-    options: readonly (typeof defaults)[K][],
-    unit: string,
-  ) => (
+  const threshold = (key: "cacheTokens" | "compactTokens") => (
     <SettingsRow
       devicePreference
       title={copy[key]}
@@ -66,21 +130,17 @@ export function WorkspaceSettings() {
           value={String(prefs[key])}
           disabled={!prefs.enabled}
           onValueChange={(value) => {
-            const option = options.find((n) => String(n) === value);
+            const option = tokenOptions.find((n) => String(n) === value);
             if (option !== undefined) set((prev) => ({ ...prev, [key]: option }));
           }}
         >
           <SelectTrigger size="sm" aria-label={copy[key]} className="w-32">
-            <SelectValue>
-              {prefs[key]}
-              {unit}
-            </SelectValue>
+            <SelectValue>{prefs[key]}K</SelectValue>
           </SelectTrigger>
           <SelectPopup>
-            {options.map((n) => (
+            {tokenOptions.map((n) => (
               <SelectItem key={n} value={String(n)}>
-                {n}
-                {unit}
+                {n}K
               </SelectItem>
             ))}
           </SelectPopup>
@@ -210,12 +270,12 @@ export function WorkspaceSettings() {
       </SettingsSection>
       <SettingsSection title={copy.contextSection}>
         {toggle("cacheWarning", copy.cacheHint)}
-        {prefs.cacheWarning && threshold("cacheTokens", tokenOptions, "K")}
-        {prefs.cacheWarning && threshold("cacheMinutes", warningOptions, " " + copy.mins)}
+        {prefs.cacheWarning && threshold("cacheTokens")}
+        {prefs.cacheWarning && <MinuteSetting field="cacheMinutes" />}
         {toggle("idleCompact", copy.compactHint)}
-        {prefs.idleCompact && threshold("compactTokens", tokenOptions, "K")}
-        {prefs.idleCompact && threshold("compactMinutes", idleOptions, " " + copy.mins)}
-        {prefs.idleCompact && threshold("compactCountdown", countdownOptions, " " + copy.secs)}
+        {prefs.idleCompact && threshold("compactTokens")}
+        {prefs.idleCompact && <MinuteSetting field="compactMinutes" />}
+        {prefs.idleCompact && <MinuteSetting field="compactCountdown" />}
       </SettingsSection>
       {prefs.enabled && <UsageRetentionSettings />}
       <SettingsSection title={copy.quota}>
